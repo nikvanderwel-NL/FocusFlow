@@ -21,6 +21,9 @@ Voordat je code schrijft, aanpast of oplevert, **moet** je deze regels raadplege
    - Controleer wijzigingen vóór oplevering grondig op syntax-, transpiler- (JSX/Babel), runtime- en logische fouten, state-updates, `localStorage`/Firestore-synchronisatie en randgevallen.
    - Geef na het doorvoeren van code kort en concreet aan wat je hebt gecontroleerd en getest.
 
+3. **Automatisch committen en pushen na geslaagde controle:**
+   - Na het doorvoeren en succesvol controleren/testen van een wijziging mag je de wijzigingen direct lokaal committen en naar GitHub (`origin/main`) pushen, mits alle controles zijn geslaagd en er geen reden is om iets te herzien.
+
 ## 3. Vaste Functionele Afspraken in FocusFlow
 - **Pop-ups sluiten zonder opslaan:** Modale vensters / pop-ups (zoals taak bewerken, feedback geven, alle feedback en factuur-/instellingen-modals) sluiten **zonder wijzigingen op te slaan** bij het drukken op `Escape` of bij klikken op de achtergrond naast de pop-up. Klikken *binnen* de pop-up sluit deze niet.
 - **Taakkaart-acties:** Knoppen in taakkaarten voor Daily, Bewerken en Verwijderen gebruiken iconen: een zonnetje (met duidelijke actieve/ingedrukte staat wanneer als Daily gemarkeerd), een potloodje en een prullenbakje.
