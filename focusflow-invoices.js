@@ -415,7 +415,7 @@
     function handleDownloadPdf() {
       const sheet = document.getElementById("invoice-print-area");
       if (!sheet) {
-        window.print();
+        handlePrintInvoice();
         return;
       }
       const invNum = (previewInvoice?.invoiceNumber || "factuur").replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -424,16 +424,18 @@
       if (window.html2pdf) {
         onShowToast?.("PDF wordt aangemaakt...");
         const opt = {
-          margin: [10, 10, 10, 10],
+          margin: 0,
           filename,
           image: { type: "jpeg", quality: 0.98 },
           html2canvas: {
             scale: 2,
             useCORS: true,
             letterRendering: true,
-            logging: false
+            logging: false,
+            scrollY: 0
           },
-          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+          pagebreak: { mode: ["avoid-all", "css", "legacy"] }
         };
 
         window
@@ -447,16 +449,22 @@
           .catch((err) => {
             console.error("PDF genereren mislukt:", err);
             onShowToast?.("Download mislukt, printvenster wordt geopend...");
-            window.print();
+            handlePrintInvoice();
           });
       } else {
         onShowToast?.("Printvenster wordt geopend...");
-        window.print();
+        handlePrintInvoice();
       }
     }
 
     function handlePrintInvoice() {
+      const prevTitle = document.title;
+      const invNum = previewInvoice?.invoiceNumber || "Factuur";
+      document.title = invNum;
       window.print();
+      setTimeout(() => {
+        document.title = prevTitle;
+      }, 1000);
     }
 
     const draftTotal = useMemo(() => calculateInvoiceTotal(draft.lines), [draft.lines]);
@@ -946,8 +954,14 @@
               <div className="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center bg-slate-800/80">
                 <div
                   id="invoice-print-area"
-                  className="w-full max-w-[210mm] min-h-[297mm] bg-white text-slate-900 p-8 sm:p-14 shadow-xl flex flex-col justify-between font-sans"
-                  style={{ boxSizing: "border-box" }}
+                  className="w-full max-w-[210mm] bg-white text-slate-900 p-8 sm:p-12 shadow-xl flex flex-col justify-between font-sans"
+                  style={{
+                    boxSizing: "border-box",
+                    minHeight: "296mm",
+                    maxHeight: "296mm",
+                    height: "296mm",
+                    overflow: "hidden"
+                  }}
                 >
                   {/* Top section: Header with Recipient & Sender Logo/Details */}
                   <div>
