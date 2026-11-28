@@ -12,8 +12,6 @@
       badge: "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
       borderHover: "hover:border-blue-300 dark:hover:border-blue-700",
       selectedDay: "border-blue-600 bg-blue-600 text-white shadow-sm",
-      undoBtn:
-        "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60",
       focusRing: "focus:border-blue-500"
     },
     verburch: {
@@ -22,8 +20,6 @@
       badge: "bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300",
       borderHover: "hover:border-orange-300 dark:hover:border-orange-700",
       selectedDay: "border-orange-600 bg-orange-600 text-white shadow-sm",
-      undoBtn:
-        "border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-300 dark:hover:bg-orange-900/60",
       focusRing: "focus:border-orange-500"
     },
     persoonlijk: {
@@ -32,8 +28,6 @@
       badge: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
       borderHover: "hover:border-emerald-300 dark:hover:border-emerald-700",
       selectedDay: "border-emerald-600 bg-emerald-600 text-white shadow-sm",
-      undoBtn:
-        "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60",
       focusRing: "focus:border-emerald-500"
     }
   };
@@ -44,8 +38,6 @@
     badge: "bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300",
     borderHover: "hover:border-purple-300 dark:hover:border-purple-700",
     selectedDay: "border-purple-600 bg-purple-600 text-white shadow-sm",
-    undoBtn:
-      "border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-300 dark:hover:bg-purple-900/60",
     focusRing: "focus:border-purple-500"
   };
 
@@ -180,6 +172,41 @@
     );
   }
 
+  function CheckmarkIcon({ className = "h-4 w-4" }) {
+    return (
+      <svg
+        className={className}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M20 6L9 17l-5-5" />
+      </svg>
+    );
+  }
+
+  function CopyIcon({ className = "h-4 w-4" }) {
+    return (
+      <svg
+        className={className}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="9" y="9" width="13" height="13" rx="2" />
+        <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+      </svg>
+    );
+  }
+
   window.FocusFlowUI = {
     PROJECTS,
     getAccentClasses,
@@ -189,6 +216,8 @@
     DailySunIcon,
     EditPencilIcon,
     DeleteTrashIcon,
-    HamburgerMenuIcon
+    HamburgerMenuIcon,
+    CheckmarkIcon,
+    CopyIcon
   };
 })();

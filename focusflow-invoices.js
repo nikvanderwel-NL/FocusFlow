@@ -209,9 +209,26 @@
         navigator.clipboard
           .writeText(link)
           .then(() => onShowToast?.("Betaallink gekopieerd"))
-          .catch(() => onShowToast?.("Kon betaallink niet kopiëren"));
+          .catch(() => copyPaymentLinkFallback(link));
       } else {
-        onShowToast?.(link);
+        copyPaymentLinkFallback(link);
+      }
+    }
+
+    function copyPaymentLinkFallback(link) {
+      try {
+        const temp = document.createElement("textarea");
+        temp.value = link;
+        temp.setAttribute("readonly", "");
+        temp.style.position = "absolute";
+        temp.style.left = "-9999px";
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+        onShowToast?.("Betaallink gekopieerd");
+      } catch {
+        onShowToast?.("Kon betaallink niet kopiëren");
       }
     }
 

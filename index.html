@@ -150,7 +150,9 @@
       DailySunIcon,
       EditPencilIcon,
       DeleteTrashIcon,
-      HamburgerMenuIcon
+      HamburgerMenuIcon,
+      CheckmarkIcon,
+      CopyIcon
     } = window.FocusFlowUI;
 
     const {
@@ -306,6 +308,8 @@
       const [listFeedbackDraft, setListFeedbackDraft] = useState("");
       const [feedbackCopied, setFeedbackCopied] = useState(false);
       const [feedbackText, setFeedbackText] = useState("");
+      const [editingFeedbackId, setEditingFeedbackId] = useState(null);
+      const [editingFeedbackText, setEditingFeedbackText] = useState("");
 
       const [newTitle, setNewTitle] = useState("");
       const [newProject, setNewProject] = useState("werk");
@@ -332,12 +336,14 @@
       const skipNextCloudWriteRef = useRef(false);
       const skipNextCloudFeedbackRef = useRef(false);
       const skipNextCloudInvoicesRef = useRef(false);
+      const tasksRef = useRef(tasks);
+      useEffect(() => { tasksRef.current = tasks; }, [tasks]);
       const fileInputRef = useRef(null);
       const menuRef = useRef(null);
       const editFormRef = useRef(null);
       const feedbackInputRef = useRef(null);
 
-      const todayStr = toDateStr();
+      const todayStr = useMemo(() => toDateStr(), []);
       const accent = useMemo(() => getAccentClasses(activeProject), [activeProject]);
 
       useEffect(() => {
@@ -354,6 +360,8 @@
         setFeedbackListModalOpen(false);
         setFeedbackCopied(false);
         setFeedbackListTab("active");
+        setEditingFeedbackId(null);
+        setEditingFeedbackText("");
       }, []);
 
       const closeEditModalWithoutSave = useCallback(() => {
@@ -582,7 +590,7 @@
           if (skipNextCloudInvoicesRef.current) {
             skipNextCloudInvoicesRef.current = false;
           } else {
-            saveTasksToCloud(tasks, null, next, nextDefaultsOverride);
+            saveTasksToCloud(tasksRef.current, null, next, nextDefaultsOverride);
           }
           return next;
         });
@@ -623,7 +631,7 @@
       function handleSaveInvoiceDefaults(nextDefaults) {
         setInvoiceDefaults(nextDefaults);
         writeJsonStorage(INVOICE_DEFAULTS_STORAGE_KEY, nextDefaults);
-        saveTasksToCloud(tasks, null, invoices, nextDefaults);
+        saveTasksToCloud(tasksRef.current, null, invoices, nextDefaults);
         showToast("Standaardinstellingen voor facturen opgeslagen");
       }
 
@@ -634,7 +642,7 @@
           if (skipNextCloudFeedbackRef.current) {
             skipNextCloudFeedbackRef.current = false;
           } else {
-            saveTasksToCloud(tasks, next);
+            saveTasksToCloud(tasksRef.current, next);
           }
           return next;
         });
@@ -678,7 +686,7 @@
         updateFeedbackState((prev) =>
           prev.map((item) => {
             if (item.id !== id) return item;
-            const nextProcessed = !Boolean(item.processed);
+            const nextProcessed = !item.processed;
             return {
               ...item,
               processed: nextProcessed,
@@ -689,7 +697,61 @@
       }
 
       function handleDeleteFeedback(id) {
+        if (editingFeedbackId === id) {
+          setEditingFeedbackId(null);
+          setEditingFeedbackText("");
+        }
         updateFeedbackState((prev) => prev.filter((item) => item.id !== id));
+      }
+
+      function handleStartEditFeedback(item) {
+        setEditingFeedbackId(item.id);
+        setEditingFeedbackText(item.text);
+      }
+
+      function handleCancelEditFeedback() {
+        setEditingFeedbackId(null);
+        setEditingFeedbackText("");
+      }
+
+      function handleSaveFeedbackEdit(id) {
+        const trimmed = (editingFeedbackText || "").trim();
+        if (!trimmed) return;
+        updateFeedbackState((prev) =>
+          prev.map((item) => (item.id === id ? { ...item, text: trimmed } : item))
+        );
+        setEditingFeedbackId(null);
+        setEditingFeedbackText("");
+        showToast("Feedback bijgewerkt");
+      }
+
+      function handleCopySingleFeedback(text) {
+        if (!text) return;
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard
+            .writeText(text)
+            .then(() => showToast("Feedback gekopieerd naar klembord"))
+            .catch(() => copySingleFeedbackFallback(text));
+        } else {
+          copySingleFeedbackFallback(text);
+        }
+      }
+
+      function copySingleFeedbackFallback(text) {
+        try {
+          const temp = document.createElement("textarea");
+          temp.value = text;
+          temp.setAttribute("readonly", "");
+          temp.style.position = "absolute";
+          temp.style.left = "-9999px";
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand("copy");
+          document.body.removeChild(temp);
+          showToast("Feedback gekopieerd naar klembord");
+        } catch {
+          showToast("Kon feedback niet kopiëren");
+        }
       }
 
       function handleCopyFeedbackForGemini() {
@@ -708,21 +770,32 @@
         ];
         const output = lines.join("\n");
 
-        const temp = document.createElement("textarea");
-        temp.value = output;
-        temp.setAttribute("readonly", "");
-        temp.style.position = "absolute";
-        temp.style.left = "-9999px";
-        document.body.appendChild(temp);
-        temp.select();
-        try {
-          document.execCommand("copy");
-          setFeedbackCopied(true);
-          setTimeout(() => setFeedbackCopied(false), 2500);
-        } catch (err) {
-          console.error("Kopiëren mislukt:", err);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(output).then(() => {
+            setFeedbackCopied(true);
+            setTimeout(() => setFeedbackCopied(false), 2500);
+          }).catch((err) => {
+            console.error("Kopiëren mislukt:", err);
+            showToast("Kopiëren mislukt — probeer handmatig te selecteren");
+          });
+        } else {
+          // Fallback voor browsers zonder Clipboard API
+          const temp = document.createElement("textarea");
+          temp.value = output;
+          temp.setAttribute("readonly", "");
+          temp.style.position = "absolute";
+          temp.style.left = "-9999px";
+          document.body.appendChild(temp);
+          temp.select();
+          try {
+            document.execCommand("copy");
+            setFeedbackCopied(true);
+            setTimeout(() => setFeedbackCopied(false), 2500);
+          } catch (err) {
+            console.error("Kopiëren mislukt:", err);
+          }
+          document.body.removeChild(temp);
         }
-        document.body.removeChild(temp);
       }
 
       function commitTasksChange(updater, actionLabel = "Wijziging") {
@@ -925,10 +998,9 @@
       }
 
       function handleDailyNoteBlur(taskId, noteText) {
-        const current = tasks.find((t) => t.id === taskId);
-        if (!current) return;
-        saveTasksToCloud(
-          tasks.map((t) => (t.id === taskId ? { ...t, dailyNote: noteText } : t))
+        commitTasksChange(
+          (prev) => prev.map((t) => (t.id === taskId ? { ...t, dailyNote: noteText } : t)),
+          "Daily-notitie bijgewerkt"
         );
       }
 
@@ -1197,19 +1269,21 @@
         return Array.from(grouped.entries());
       }, [filteredTasks, todayStr]);
 
-      const openFeedbackCount = useMemo(
-        () => feedbackItems.filter((f) => !f.processed).length,
-        [feedbackItems]
-      );
-
-      const { activeFeedbackItems, archivedFeedbackItems, processedTodayFeedbackCount } = useMemo(() => {
+      const {
+        openFeedbackCount,
+        activeFeedbackItems,
+        archivedFeedbackItems,
+        processedTodayFeedbackCount
+      } = useMemo(() => {
         const active = [];
         const archived = [];
+        let openCount = 0;
         let processedToday = 0;
 
         for (const item of feedbackItems) {
           if (!item.processed) {
             active.push(item);
+            openCount += 1;
             continue;
           }
           const processedDate = item.processedAt ? new Date(item.processedAt) : null;
@@ -1223,6 +1297,7 @@
         }
 
         return {
+          openFeedbackCount: openCount,
           activeFeedbackItems: active,
           archivedFeedbackItems: archived,
           processedTodayFeedbackCount: processedToday
@@ -2629,6 +2704,7 @@
                   ) : (
                     visibleFeedbackItems.map((item) => {
                       const isProcessed = Boolean(item.processed);
+                      const isEditing = editingFeedbackId === item.id;
                       return (
                         <div
                           key={item.id}
@@ -2659,25 +2735,87 @@
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-2 whitespace-pre-line text-sm text-slate-800 dark:text-slate-100">
-                                {item.text}
-                              </p>
+
+                              {isEditing ? (
+                                <div className="mt-2.5 space-y-2">
+                                  <textarea
+                                    rows="3"
+                                    value={editingFeedbackText}
+                                    onChange={(e) => setEditingFeedbackText(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                                        e.preventDefault();
+                                        handleSaveFeedbackEdit(item.id);
+                                      } else if (e.key === "Escape") {
+                                        e.preventDefault();
+                                        handleCancelEditFeedback();
+                                      }
+                                    }}
+                                    className={`w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs outline-none ${accent.focusRing} dark:border-slate-700 dark:bg-slate-950`}
+                                    autoFocus
+                                  />
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={handleCancelEditFeedback}
+                                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                                    >
+                                      Annuleren
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSaveFeedbackEdit(item.id)}
+                                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${accent.primaryBtn}`}
+                                    >
+                                      Opslaan
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <p className="mt-2 whitespace-pre-line text-sm text-slate-800 dark:text-slate-100">
+                                  {item.text}
+                                </p>
+                              )}
                             </div>
 
-                            <div className="flex shrink-0 items-center gap-1.5">
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleCopySingleFeedback(item.text)}
+                                aria-label="Feedback kopiëren"
+                                title="Feedback kopiëren"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                              >
+                                <CopyIcon className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditFeedback(item)}
+                                aria-label="Feedback bewerken"
+                                title="Feedback bewerken"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                              >
+                                <EditPencilIcon className="h-4 w-4" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleToggleFeedbackProcessed(item.id)}
-                                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                                aria-label={isProcessed ? "Markeer als openstaand" : "Markeer als verwerkt"}
+                                title={isProcessed ? "Markeer als openstaand" : "Markeer als verwerkt"}
+                                className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                                  isProcessed
+                                    ? "border-emerald-500/80 bg-emerald-100 text-emerald-700 shadow-inner dark:border-emerald-700/80 dark:bg-emerald-950/70 dark:text-emerald-300"
+                                    : "border-slate-300 bg-white text-slate-500 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-slate-600"
+                                }`}
                               >
-                                {isProcessed ? "Markeer open" : "Markeer verwerkt"}
+                                <CheckmarkIcon className="h-4 w-4" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteFeedback(item.id)}
                                 aria-label="Feedback verwijderen"
                                 title="Feedback verwijderen"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                               >
                                 <DeleteTrashIcon className="h-4 w-4" />
                               </button>
