@@ -2,10 +2,19 @@
   const { useState, useEffect, useMemo, useCallback } = React;
 
   const DEFAULT_INVOICE_DEFAULTS = {
-    senderName: "SV Verburch",
-    senderAddress: "",
-    paymentInfo: "",
+    senderName: "Nik van der Wel | Penningmeester",
+    senderAddress: "Arckelweg 20 B",
+    senderPostalCity: "2685 SM Poeldijk",
+    senderIban: "NL11 RABO 0142 2136 91",
+    senderAccountHolder: "Tennis Vereniging Verburch",
+    senderEmail: "Penningmeester@verburchtennis.nl",
+    vatNotice: "Btw niet van toepassing",
+    paymentInstructions:
+      "Wij verzoeken u vriendelijk het totaalbedrag per omgaande over te maken op rekeningnummer {iban} t.n.v. {holder} onder vermelding van het factuurnummer.",
     defaultPaymentLink: "",
+    logoUrl: "",
+    sponsorLogoUrl: "",
+    sponsorLabel: "Parksponsor",
     presetLines: []
   };
 
@@ -28,10 +37,43 @@
         typeof base.senderName === "string" && base.senderName.trim()
           ? base.senderName
           : DEFAULT_INVOICE_DEFAULTS.senderName,
-      senderAddress: typeof base.senderAddress === "string" ? base.senderAddress : "",
-      paymentInfo: typeof base.paymentInfo === "string" ? base.paymentInfo : "",
+      senderAddress:
+        typeof base.senderAddress === "string" && base.senderAddress.trim()
+          ? base.senderAddress
+          : DEFAULT_INVOICE_DEFAULTS.senderAddress,
+      senderPostalCity:
+        typeof base.senderPostalCity === "string" && base.senderPostalCity.trim()
+          ? base.senderPostalCity
+          : DEFAULT_INVOICE_DEFAULTS.senderPostalCity,
+      senderIban:
+        typeof base.senderIban === "string" && base.senderIban.trim()
+          ? base.senderIban
+          : DEFAULT_INVOICE_DEFAULTS.senderIban,
+      senderAccountHolder:
+        typeof base.senderAccountHolder === "string" && base.senderAccountHolder.trim()
+          ? base.senderAccountHolder
+          : DEFAULT_INVOICE_DEFAULTS.senderAccountHolder,
+      senderEmail:
+        typeof base.senderEmail === "string" && base.senderEmail.trim()
+          ? base.senderEmail
+          : DEFAULT_INVOICE_DEFAULTS.senderEmail,
+      vatNotice:
+        typeof base.vatNotice === "string" && base.vatNotice.trim()
+          ? base.vatNotice
+          : DEFAULT_INVOICE_DEFAULTS.vatNotice,
+      paymentInstructions:
+        typeof base.paymentInstructions === "string" && base.paymentInstructions.trim()
+          ? base.paymentInstructions
+          : DEFAULT_INVOICE_DEFAULTS.paymentInstructions,
       defaultPaymentLink:
         typeof base.defaultPaymentLink === "string" ? base.defaultPaymentLink : "",
+      logoUrl: typeof base.logoUrl === "string" ? base.logoUrl : "",
+      sponsorLogoUrl:
+        typeof base.sponsorLogoUrl === "string" ? base.sponsorLogoUrl : "",
+      sponsorLabel:
+        typeof base.sponsorLabel === "string" && base.sponsorLabel.trim()
+          ? base.sponsorLabel
+          : DEFAULT_INVOICE_DEFAULTS.sponsorLabel,
       presetLines: rawLines.map((l, idx) => normalizeLineItem(l, idx))
     };
   }
@@ -40,11 +82,92 @@
     return lines.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
   }
 
-  function formatEuro(amount) {
-    return (Number(amount) || 0).toLocaleString("nl-NL", {
-      style: "currency",
-      currency: "EUR"
+  function formatDutchAmount(amount) {
+    const num = Number(amount) || 0;
+    return num.toLocaleString("nl-NL", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
     });
+  }
+
+  function formatEuro(amount) {
+    return "EUR " + formatDutchAmount(amount);
+  }
+
+  function formatDisplayDate(dateStr) {
+    if (!dateStr) return "";
+    const parts = String(dateStr).trim().split("-");
+    if (parts.length === 3 && parts[0].length === 4) {
+      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+    return dateStr;
+  }
+
+  function getNextInvoiceNumber(invoices = [], issueDate = "") {
+    let targetYear = 2027;
+    if (issueDate) {
+      const parts = String(issueDate).split("-");
+      if (parts[0] && parts[0].length === 4) {
+        targetYear = Number(parts[0]);
+      }
+    }
+    if (targetYear < 2027) {
+      const has2027 = invoices.some((inv) =>
+        /^2027-V\d+$/i.test(String(inv.invoiceNumber || "").trim())
+      );
+      if (
+        has2027 ||
+        !invoices.some((inv) => /^\d{4}-V\d+$/i.test(String(inv.invoiceNumber || "").trim()))
+      ) {
+        targetYear = 2027;
+      }
+    }
+
+    let maxSeq = 0;
+    invoices.forEach((inv) => {
+      const num = String(inv?.invoiceNumber || "").trim();
+      const match = num.match(/^(\d{4})-V(\d+)$/i);
+      if (match) {
+        const yr = Number(match[1]);
+        const seq = Number(match[2]);
+        if (yr === targetYear && seq > maxSeq) {
+          maxSeq = seq;
+        }
+      }
+    });
+
+    const nextSeq = maxSeq + 1;
+    const padded = String(nextSeq).padStart(3, "0");
+    return `${targetYear}-V${padded}`;
+  }
+
+  function resizeImageToDataUrl(file, maxDim, callback) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        callback(canvas.toDataURL("image/png"));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
   }
 
   function getBarDutyBadgeClass(status) {
@@ -54,7 +177,7 @@
     return "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300";
   }
 
-  function buildEmptyDraft(todayStr, defaults) {
+  function buildEmptyDraft(todayStr, defaults, invoices = []) {
     const norm = normalizeInvoiceDefaults(defaults);
     const initialLines =
       norm.presetLines.length > 0
@@ -62,12 +185,20 @@
             ...l,
             id: `inv-line-${Date.now()}-${idx}`
           }))
-        : [normalizeLineItem({ subject: "", quantity: 1, total: 0 }, 0)];
+        : [
+            normalizeLineItem({ subject: "Zaalhuur", quantity: 1, total: 0 }, 0),
+            normalizeLineItem({ subject: "Consumpties", quantity: 1, total: 0 }, 1),
+            normalizeLineItem({ subject: "Vergoeding bardienst", quantity: 1, total: 0 }, 2)
+          ];
 
     return {
       id: null,
-      invoiceNumber: `INV-${todayStr.replace(/-/g, "")}-${String(Math.floor(Math.random() * 900) + 100)}`,
+      invoiceNumber: getNextInvoiceNumber(invoices, todayStr),
+      subject: "",
       clientName: "",
+      clientAddress: "",
+      clientPostalCity: "",
+      clientEmail: "",
       issueDate: todayStr,
       dueDate: todayStr,
       status: "open",
@@ -89,6 +220,11 @@
     onSaveDefaults,
     onShowToast
   }) {
+    const UI = window.FocusFlowUI || {};
+    const EyeViewIcon = UI.EyeViewIcon || null;
+    const DownloadIcon = UI.DownloadIcon || null;
+    const PrinterIcon = UI.PrinterIcon || null;
+
     const normalizedDefaults = useMemo(
       () => normalizeInvoiceDefaults(invoiceDefaults),
       [invoiceDefaults]
@@ -96,10 +232,15 @@
 
     const [editorOpen, setEditorOpen] = useState(false);
     const [isNewInvoice, setIsNewInvoice] = useState(true);
-    const [draft, setDraft] = useState(() => buildEmptyDraft(todayStr, normalizedDefaults));
+    const [draft, setDraft] = useState(() =>
+      buildEmptyDraft(todayStr, normalizedDefaults, invoices)
+    );
 
     const [defaultsModalOpen, setDefaultsModalOpen] = useState(false);
     const [defaultsDraft, setDefaultsDraft] = useState(() => normalizedDefaults);
+
+    const [previewModalOpen, setPreviewModalOpen] = useState(false);
+    const [previewInvoice, setPreviewInvoice] = useState(null);
 
     const closeEditorWithoutSave = useCallback(() => {
       setEditorOpen(false);
@@ -109,13 +250,20 @@
       setDefaultsModalOpen(false);
     }, []);
 
+    const closePreviewModal = useCallback(() => {
+      setPreviewModalOpen(false);
+      setPreviewInvoice(null);
+    }, []);
+
     useEffect(() => {
-      if (!editorOpen && !defaultsModalOpen) return;
+      if (!editorOpen && !defaultsModalOpen && !previewModalOpen) return;
       function onKeyDown(e) {
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
-        if (defaultsModalOpen) {
+        if (previewModalOpen) {
+          closePreviewModal();
+        } else if (defaultsModalOpen) {
           closeDefaultsWithoutSave();
         } else if (editorOpen) {
           closeEditorWithoutSave();
@@ -123,10 +271,17 @@
       }
       window.addEventListener("keydown", onKeyDown, true);
       return () => window.removeEventListener("keydown", onKeyDown, true);
-    }, [editorOpen, defaultsModalOpen, closeEditorWithoutSave, closeDefaultsWithoutSave]);
+    }, [
+      editorOpen,
+      defaultsModalOpen,
+      previewModalOpen,
+      closeEditorWithoutSave,
+      closeDefaultsWithoutSave,
+      closePreviewModal
+    ]);
 
     function openNewInvoiceModal() {
-      setDraft(buildEmptyDraft(todayStr, normalizedDefaults));
+      setDraft(buildEmptyDraft(todayStr, normalizedDefaults, invoices));
       setIsNewInvoice(true);
       setEditorOpen(true);
     }
@@ -134,6 +289,10 @@
     function openEditInvoiceModal(inv) {
       setDraft({
         ...inv,
+        subject: inv.subject || "",
+        clientAddress: inv.clientAddress || "",
+        clientPostalCity: inv.clientPostalCity || "",
+        clientEmail: inv.clientEmail || "",
         lines:
           Array.isArray(inv.lines) && inv.lines.length > 0
             ? inv.lines.map((l, idx) => normalizeLineItem(l, idx))
@@ -145,9 +304,20 @@
       setEditorOpen(true);
     }
 
+    function openPreviewModal(inv) {
+      setPreviewInvoice(inv);
+      setPreviewModalOpen(true);
+    }
+
     function openDefaultsModal() {
       setDefaultsDraft(normalizeInvoiceDefaults(normalizedDefaults));
       setDefaultsModalOpen(true);
+    }
+
+    function handleRegenerateInvoiceNumber() {
+      const nextNum = getNextInvoiceNumber(invoices, draft.issueDate || todayStr);
+      setDraft((prev) => ({ ...prev, invoiceNumber: nextNum }));
+      onShowToast?.(`Factuurnummer gegenereerd: ${nextNum}`);
     }
 
     function handleLineChange(lineId, field, rawVal) {
@@ -193,8 +363,12 @@
       const record = {
         ...draft,
         id: draft.id || `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        invoiceNumber: (draft.invoiceNumber || "").trim() || `INV-${Date.now()}`,
+        invoiceNumber: (draft.invoiceNumber || "").trim() || getNextInvoiceNumber(invoices, draft.issueDate),
+        subject: (draft.subject || "").trim(),
         clientName: (draft.clientName || "").trim(),
+        clientAddress: (draft.clientAddress || "").trim(),
+        clientPostalCity: (draft.clientPostalCity || "").trim(),
+        clientEmail: (draft.clientEmail || "").trim(),
         totalAmount,
         updatedAt: nowIso,
         createdAt: draft.createdAt || nowIso
@@ -236,6 +410,53 @@
       e.preventDefault();
       onSaveDefaults?.(normalizeInvoiceDefaults(defaultsDraft));
       setDefaultsModalOpen(false);
+    }
+
+    function handleDownloadPdf() {
+      const sheet = document.getElementById("invoice-print-area");
+      if (!sheet) {
+        window.print();
+        return;
+      }
+      const invNum = (previewInvoice?.invoiceNumber || "factuur").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const filename = `Factuur_${invNum}.pdf`;
+
+      if (window.html2pdf) {
+        onShowToast?.("PDF wordt aangemaakt...");
+        const opt = {
+          margin: [10, 10, 10, 10],
+          filename,
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            letterRendering: true,
+            logging: false
+          },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+        };
+
+        window
+          .html2pdf()
+          .set(opt)
+          .from(sheet)
+          .save()
+          .then(() => {
+            onShowToast?.(`Factuur ${previewInvoice?.invoiceNumber} gedownload`);
+          })
+          .catch((err) => {
+            console.error("PDF genereren mislukt:", err);
+            onShowToast?.("Download mislukt, printvenster wordt geopend...");
+            window.print();
+          });
+      } else {
+        onShowToast?.("Printvenster wordt geopend...");
+        window.print();
+      }
+    }
+
+    function handlePrintInvoice() {
+      window.print();
     }
 
     const draftTotal = useMemo(() => calculateInvoiceTotal(draft.lines), [draft.lines]);
@@ -287,10 +508,17 @@
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold">{inv.invoiceNumber}</span>
+                        <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                          {inv.invoiceNumber}
+                        </span>
                         {inv.clientName && (
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                          <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                             • {inv.clientName}
+                          </span>
+                        )}
+                        {inv.subject && (
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            ({inv.subject})
                           </span>
                         )}
                         <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
@@ -305,7 +533,7 @@
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Datum: {inv.issueDate || todayStr} • Totaal:{" "}
+                        Datum: {formatDisplayDate(inv.issueDate || todayStr)} • Totaal:{" "}
                         <strong className="text-slate-900 dark:text-slate-100">
                           {formatEuro(total)}
                         </strong>
@@ -345,9 +573,18 @@
                           onClick={() => handleCopyPaymentLink(inv.paymentLink)}
                           className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
                         >
-                          Kopieer betaallink
+                          Kopieer link
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => openPreviewModal(inv)}
+                        className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                      >
+                        {EyeViewIcon && <EyeViewIcon className="h-3.5 w-3.5 text-slate-500" />}
+                        <span>Bekijken</span>
+                      </button>
 
                       <button
                         type="button"
@@ -372,6 +609,7 @@
           </div>
         )}
 
+        {/* Factuur Bewerken / Nieuwe factuur modal */}
         {editorOpen && (
           <div
             onClick={closeEditorWithoutSave}
@@ -380,10 +618,10 @@
             <form
               onClick={(e) => e.stopPropagation()}
               onSubmit={handleSubmitInvoice}
-              className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900"
+              className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
-                <h3 className="text-base font-bold">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   {isNewInvoice ? "Nieuwe factuur" : `Factuur ${draft.invoiceNumber} bewerken`}
                 </h3>
                 <button
@@ -398,27 +636,100 @@
               <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                      Factuurnummer
-                    </label>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Factuurnummer
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleRegenerateInvoiceNumber}
+                        className="text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      >
+                        Genereer volgend nummer
+                      </button>
+                    </div>
                     <input
                       type="text"
                       value={draft.invoiceNumber}
                       onChange={(e) => setDraft({ ...draft, invoiceNumber: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      placeholder="bijv. 2027-V001"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 font-medium"
                       required
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                      Ontvanger / Lid
+                      Onderwerp factuur
                     </label>
                     <input
                       type="text"
-                      value={draft.clientName}
-                      onChange={(e) => setDraft({ ...draft, clientName: e.target.value })}
+                      value={draft.subject || ""}
+                      onChange={(e) => setDraft({ ...draft, subject: e.target.value })}
+                      placeholder="bijv. Gebruik clubhuis 24 okt"
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                     />
+                  </div>
+                </div>
+
+                {/* Klant- en ontvangergegevens */}
+                <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 space-y-3 bg-slate-50/50 dark:bg-slate-950/40">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Gegevens ontvanger
+                  </span>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Naam klant / lid
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.clientName || ""}
+                        onChange={(e) => setDraft({ ...draft, clientName: e.target.value })}
+                        placeholder="bijv. Cocky Kester"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        E-mailadres (optioneel)
+                      </label>
+                      <input
+                        type="email"
+                        value={draft.clientEmail || ""}
+                        onChange={(e) => setDraft({ ...draft, clientEmail: e.target.value })}
+                        placeholder="klant@voorbeeld.nl"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Adres (optioneel)
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.clientAddress || ""}
+                        onChange={(e) => setDraft({ ...draft, clientAddress: e.target.value })}
+                        placeholder="Straat en huisnummer"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Postcode en woonplaats (optioneel)
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.clientPostalCity || ""}
+                        onChange={(e) =>
+                          setDraft({ ...draft, clientPostalCity: e.target.value })
+                        }
+                        placeholder="bijv. 2685 SM Poeldijk"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -485,7 +796,7 @@
                           type="text"
                           value={line.subject}
                           onChange={(e) => handleLineChange(line.id, "subject", e.target.value)}
-                          placeholder="Onderwerp"
+                          placeholder="Omschrijving (bijv. Zaalhuur)"
                           className="col-span-6 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                         />
                         <input
@@ -503,9 +814,9 @@
                           step="0.01"
                           value={line.total}
                           onChange={(e) => handleLineChange(line.id, "total", e.target.value)}
-                          aria-label="Totaalprijs"
-                          placeholder="Totaalprijs"
-                          className="col-span-3 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                          aria-label="Bedrag"
+                          placeholder="Bedrag"
+                          className="col-span-3 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950 font-medium"
                         />
                         <button
                           type="button"
@@ -526,14 +837,30 @@
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                    Betaallink (optioneel)
-                  </label>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Betaallink (optioneel)
+                    </label>
+                    {normalizedDefaults.defaultPaymentLink && !draft.paymentLink && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            paymentLink: normalizedDefaults.defaultPaymentLink
+                          })
+                        }
+                        className="text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      >
+                        Gebruik standaard betaallink
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="url"
                     value={draft.paymentLink || ""}
                     onChange={(e) => setDraft({ ...draft, paymentLink: e.target.value })}
-                    placeholder="https://..."
+                    placeholder="https://betaalverzoek.rabobank.nl/..."
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                   />
                 </div>
@@ -558,6 +885,250 @@
           </div>
         )}
 
+        {/* Factuur Inzichtelijke Preview & PDF Modal */}
+        {previewModalOpen && previewInvoice && (
+          <div
+            onClick={closePreviewModal}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4 backdrop-blur-xs overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex flex-col w-full max-w-4xl max-h-[96vh] rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden"
+            >
+              {/* Toolbar bovenaan (no-print) */}
+              <div className="no-print flex flex-wrap items-center justify-between border-b border-slate-800 bg-slate-900 px-5 py-3 gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-white">
+                    Factuurvoorbeeld — {previewInvoice.invoiceNumber}
+                  </span>
+                  <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300">
+                    {previewInvoice.status || "open"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadPdf}
+                    className="flex items-center gap-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition"
+                  >
+                    {DownloadIcon && <DownloadIcon className="h-3.5 w-3.5" />}
+                    <span>Download PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintInvoice}
+                    className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 transition"
+                  >
+                    {PrinterIcon && <PrinterIcon className="h-3.5 w-3.5" />}
+                    <span>Afdrukken</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closePreviewModal();
+                      openEditInvoiceModal(previewInvoice);
+                    }}
+                    className="rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 transition"
+                  >
+                    Bewerken
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closePreviewModal}
+                    className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* A4 Sheet Preview Area */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center bg-slate-800/80">
+                <div
+                  id="invoice-print-area"
+                  className="w-full max-w-[210mm] min-h-[297mm] bg-white text-slate-900 p-8 sm:p-14 shadow-xl flex flex-col justify-between font-sans"
+                  style={{ boxSizing: "border-box" }}
+                >
+                  {/* Top section: Header with Recipient & Sender Logo/Details */}
+                  <div>
+                    <div className="flex justify-between items-start gap-4">
+                      {/* Left: Recipient */}
+                      <div className="text-sm font-medium text-slate-900 space-y-0.5 pt-2">
+                        <p className="font-semibold text-base">
+                          {previewInvoice.clientName || "Ontvanger / Lid"}
+                        </p>
+                        {previewInvoice.clientAddress && <p>{previewInvoice.clientAddress}</p>}
+                        {previewInvoice.clientPostalCity && (
+                          <p>{previewInvoice.clientPostalCity}</p>
+                        )}
+                        {previewInvoice.clientEmail && (
+                          <p className="text-xs text-slate-600">{previewInvoice.clientEmail}</p>
+                        )}
+                      </div>
+
+                      {/* Right: Sender logo and details */}
+                      <div className="flex flex-col items-end text-right">
+                        {normalizedDefaults.logoUrl ? (
+                          <img
+                            src={normalizedDefaults.logoUrl}
+                            alt="Logo"
+                            className="max-h-20 max-w-[200px] object-contain mb-3"
+                          />
+                        ) : (
+                          <div className="text-lg font-black text-slate-900 tracking-tight mb-2">
+                            {normalizedDefaults.senderName}
+                          </div>
+                        )}
+                        <div className="text-xs text-slate-800 space-y-0.5 leading-relaxed font-normal">
+                          <p className="font-semibold text-slate-900">
+                            {normalizedDefaults.senderName}
+                          </p>
+                          {normalizedDefaults.senderAddress && (
+                            <p>{normalizedDefaults.senderAddress}</p>
+                          )}
+                          {normalizedDefaults.senderPostalCity && (
+                            <p>{normalizedDefaults.senderPostalCity}</p>
+                          )}
+                          {normalizedDefaults.senderIban && (
+                            <p>IBAN {normalizedDefaults.senderIban}</p>
+                          )}
+                          {normalizedDefaults.senderEmail && (
+                            <p>{normalizedDefaults.senderEmail}</p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Metadata Section */}
+                    <div className="mt-12 mb-8">
+                      <h1 className="text-2xl font-bold tracking-tight text-slate-900 mb-5">
+                        Factuur
+                      </h1>
+                      <div className="space-y-1.5 text-sm">
+                        {previewInvoice.subject && (
+                          <div className="grid grid-cols-[140px_1fr]">
+                            <span className="font-bold text-slate-900">Onderwerp:</span>
+                            <span className="text-slate-900">{previewInvoice.subject}</span>
+                          </div>
+                        )}
+                        <div className="grid grid-cols-[140px_1fr]">
+                          <span className="font-bold text-slate-900">Factuurnummer:</span>
+                          <span className="text-slate-900 font-semibold">
+                            {previewInvoice.invoiceNumber}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[140px_1fr]">
+                          <span className="font-bold text-slate-900">Factuurdatum:</span>
+                          <span className="text-slate-900">
+                            {formatDisplayDate(previewInvoice.issueDate || todayStr)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Line items section */}
+                    <div className="mt-8 mb-8">
+                      <div className="space-y-3.5">
+                        {(previewInvoice.lines || []).map((line, idx) => (
+                          <div
+                            key={line.id || idx}
+                            className="flex items-center justify-between text-sm py-0.5"
+                          >
+                            <span className="text-slate-900 font-normal pr-4">
+                              {line.subject || `Regel ${idx + 1}`}
+                            </span>
+                            <div className="flex items-center gap-6 tabular-nums font-normal text-right shrink-0">
+                              <span className="w-12 text-slate-800 text-left">EUR</span>
+                              <span className="w-24 text-right text-slate-900">
+                                {formatDutchAmount(line.total)}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Totaalbedrag row with accounting border */}
+                      <div className="mt-10 pt-4 flex items-start justify-between text-sm">
+                        <span className="font-bold text-slate-900">Totaalbedrag</span>
+                        <div className="flex flex-col items-end">
+                          <div className="flex items-center gap-6 tabular-nums border-t border-slate-900 border-b-4 border-double border-slate-900 py-1 font-bold">
+                            <span className="w-12 text-slate-900 text-left">EUR</span>
+                            <span className="w-24 text-right text-slate-900">
+                              {formatDutchAmount(
+                                typeof previewInvoice.totalAmount === "number"
+                                  ? previewInvoice.totalAmount
+                                  : calculateInvoiceTotal(previewInvoice.lines || [])
+                              )}
+                            </span>
+                          </div>
+                          {normalizedDefaults.vatNotice && (
+                            <p className="mt-1.5 text-xs italic text-slate-700">
+                              {normalizedDefaults.vatNotice}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom section: Payment info and sponsor */}
+                  <div className="mt-auto pt-8">
+                    <div className="text-xs text-slate-800 leading-relaxed space-y-3.5 max-w-xl">
+                      <p>
+                        Wij verzoeken u vriendelijk het totaalbedrag per omgaande over te maken
+                        op rekeningnummer{" "}
+                        <strong className="text-slate-900 font-semibold">
+                          {normalizedDefaults.senderIban}
+                        </strong>
+                        {normalizedDefaults.senderAccountHolder
+                          ? ` t.n.v. ${normalizedDefaults.senderAccountHolder}`
+                          : ""}{" "}
+                        onder vermelding van het factuurnummer.
+                      </p>
+
+                      {previewInvoice.paymentLink && (
+                        <div>
+                          <p className="font-normal text-slate-800 mb-1">
+                            Let op! U kunt voor de betaling ook gebruikmaken van de onderstaande link
+                            naar een betaalverzoek
+                          </p>
+                          <a
+                            href={previewInvoice.paymentLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-600 underline break-all font-medium hover:text-blue-800"
+                          >
+                            {previewInvoice.paymentLink}
+                          </a>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Optional Sponsor block at bottom right */}
+                    {(normalizedDefaults.sponsorLogoUrl || normalizedDefaults.sponsorLabel) && (
+                      <div className="mt-6 flex flex-col items-end">
+                        {normalizedDefaults.sponsorLogoUrl && (
+                          <img
+                            src={normalizedDefaults.sponsorLogoUrl}
+                            alt={normalizedDefaults.sponsorLabel || "Sponsor"}
+                            className="max-h-14 max-w-[150px] object-contain mb-1"
+                          />
+                        )}
+                        {normalizedDefaults.sponsorLabel && (
+                          <span className="text-[11px] font-semibold text-sky-700 tracking-wide">
+                            {normalizedDefaults.sponsorLabel}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Standaardinstellingen modal */}
         {defaultsModalOpen && (
           <div
             onClick={closeDefaultsWithoutSave}
@@ -566,10 +1137,12 @@
             <form
               onClick={(e) => e.stopPropagation()}
               onSubmit={handleSaveDefaultsForm}
-              className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+              className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900 max-h-[90vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-                <h3 className="text-base font-bold">Standaardinstellingen facturen</h3>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Standaardinstellingen facturen
+                </h3>
                 <button
                   type="button"
                   onClick={closeDefaultsWithoutSave}
@@ -579,37 +1152,243 @@
                 </button>
               </div>
 
-              <div className="mt-4 space-y-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                    Afzendernaam
-                  </label>
-                  <input
-                    type="text"
-                    value={defaultsDraft.senderName}
-                    onChange={(e) =>
-                      setDefaultsDraft({ ...defaultsDraft, senderName: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                  />
+              <div className="mt-4 space-y-4">
+                {/* Bedrijfslogo upload */}
+                <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
+                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                    Bedrijfslogo (hoofdlogo)
+                  </span>
+                  <div className="flex items-center gap-4">
+                    {defaultsDraft.logoUrl ? (
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={defaultsDraft.logoUrl}
+                          alt="Huidig logo"
+                          className="h-12 max-w-[120px] object-contain rounded border border-slate-200 bg-white p-1 dark:border-slate-700"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setDefaultsDraft({ ...defaultsDraft, logoUrl: "" })}
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-400"
+                        >
+                          Verwijder logo
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                        <span>Upload logo (PNG / JPG)</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              resizeImageToDataUrl(file, 400, (dataUrl) => {
+                                setDefaultsDraft((prev) => ({ ...prev, logoUrl: dataUrl }));
+                              });
+                            }
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                    Standaard betaallink
-                  </label>
-                  <input
-                    type="url"
-                    value={defaultsDraft.defaultPaymentLink}
-                    onChange={(e) =>
-                      setDefaultsDraft({ ...defaultsDraft, defaultPaymentLink: e.target.value })
-                    }
-                    placeholder="https://..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                  />
+
+                {/* Bedrijfsgegevens afzender */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Afzendernaam / contactpersoon
+                    </label>
+                    <input
+                      type="text"
+                      value={defaultsDraft.senderName}
+                      onChange={(e) =>
+                        setDefaultsDraft({ ...defaultsDraft, senderName: e.target.value })
+                      }
+                      placeholder="bijv. Nik van der Wel | Penningmeester"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      E-mailadres afzender
+                    </label>
+                    <input
+                      type="email"
+                      value={defaultsDraft.senderEmail || ""}
+                      onChange={(e) =>
+                        setDefaultsDraft({ ...defaultsDraft, senderEmail: e.target.value })
+                      }
+                      placeholder="bijv. Penningmeester@verburchtennis.nl"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Adresregel (straat en nr)
+                    </label>
+                    <input
+                      type="text"
+                      value={defaultsDraft.senderAddress || ""}
+                      onChange={(e) =>
+                        setDefaultsDraft({ ...defaultsDraft, senderAddress: e.target.value })
+                      }
+                      placeholder="bijv. Arckelweg 20 B"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Postcode en plaats
+                    </label>
+                    <input
+                      type="text"
+                      value={defaultsDraft.senderPostalCity || ""}
+                      onChange={(e) =>
+                        setDefaultsDraft({ ...defaultsDraft, senderPostalCity: e.target.value })
+                      }
+                      placeholder="bijv. 2685 SM Poeldijk"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      IBAN
+                    </label>
+                    <input
+                      type="text"
+                      value={defaultsDraft.senderIban || ""}
+                      onChange={(e) =>
+                        setDefaultsDraft({ ...defaultsDraft, senderIban: e.target.value })
+                      }
+                      placeholder="bijv. NL11 RABO 0142 2136 91"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Tenaamstelling rekening
+                    </label>
+                    <input
+                      type="text"
+                      value={defaultsDraft.senderAccountHolder || ""}
+                      onChange={(e) =>
+                        setDefaultsDraft({
+                          ...defaultsDraft,
+                          senderAccountHolder: e.target.value
+                        })
+                      }
+                      placeholder="bijv. Tennis Vereniging Verburch"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Btw-vermelding
+                    </label>
+                    <input
+                      type="text"
+                      value={defaultsDraft.vatNotice || ""}
+                      onChange={(e) =>
+                        setDefaultsDraft({ ...defaultsDraft, vatNotice: e.target.value })
+                      }
+                      placeholder="Btw niet van toepassing"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Standaard betaallink
+                    </label>
+                    <input
+                      type="url"
+                      value={defaultsDraft.defaultPaymentLink || ""}
+                      onChange={(e) =>
+                        setDefaultsDraft({
+                          ...defaultsDraft,
+                          defaultPaymentLink: e.target.value
+                        })
+                      }
+                      placeholder="https://betaalverzoek.rabobank.nl/..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+
+                {/* Optioneel sponsorlogo */}
+                <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
+                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                    Sponsor (optioneel, onderaan de factuur)
+                  </span>
+                  <div className="grid gap-3 sm:grid-cols-2 items-center">
+                    <div>
+                      {defaultsDraft.sponsorLogoUrl ? (
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={defaultsDraft.sponsorLogoUrl}
+                            alt="Sponsor logo"
+                            className="h-10 max-w-[120px] object-contain rounded border border-slate-200 bg-white p-1 dark:border-slate-700"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDefaultsDraft({ ...defaultsDraft, sponsorLogoUrl: "" })
+                            }
+                            className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-400"
+                          >
+                            Verwijder
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                          <span>Upload sponsorlogo</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                resizeImageToDataUrl(file, 300, (dataUrl) => {
+                                  setDefaultsDraft((prev) => ({
+                                    ...prev,
+                                    sponsorLogoUrl: dataUrl
+                                  }));
+                                });
+                              }
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                    <div>
+                      <input
+                        type="text"
+                        value={defaultsDraft.sponsorLabel || ""}
+                        onChange={(e) =>
+                          setDefaultsDraft({ ...defaultsDraft, sponsorLabel: e.target.value })
+                        }
+                        placeholder="bijv. Parksponsor"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="mt-5 flex justify-end gap-2">
+              <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={closeDefaultsWithoutSave}
@@ -634,6 +1413,7 @@
   window.FocusFlowInvoices = {
     DEFAULT_INVOICE_DEFAULTS,
     normalizeInvoiceDefaults,
+    getNextInvoiceNumber,
     FocusFlowInvoicesSection
   };
 })();

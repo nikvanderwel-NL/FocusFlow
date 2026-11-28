@@ -28,6 +28,7 @@
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <style>
     /* Stijl voor inline markdown-elementen binnen het aanpasbare notitieveld */
     .ff-notes-editor h1 {
@@ -81,6 +82,33 @@
       content: attr(data-placeholder);
       color: #94a3b8;
       pointer-events: none;
+    }
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #invoice-print-area, #invoice-print-area * {
+        visibility: visible !important;
+      }
+      #invoice-print-area {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 20mm !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
     }
   </style>
 </head>
@@ -263,20 +291,12 @@
       });
 
       const [invoiceDefaults, setInvoiceDefaults] = useState(() => {
-        const fallback = invoiceModule.DEFAULT_INVOICE_DEFAULTS || {
-          senderName: "SV Verburch",
-          senderAddress: "",
-          paymentInfo: "",
-          defaultPaymentLink: "",
-          presetLines: []
-        };
+        const fallback = invoiceModule.DEFAULT_INVOICE_DEFAULTS || {};
         const saved = readJsonStorage(INVOICE_DEFAULTS_STORAGE_KEY, null);
-        if (saved && typeof saved === "object") {
-          return invoiceModule.normalizeInvoiceDefaults
-            ? invoiceModule.normalizeInvoiceDefaults(saved)
-            : { ...fallback, ...saved };
+        if (invoiceModule.normalizeInvoiceDefaults) {
+          return invoiceModule.normalizeInvoiceDefaults(saved || fallback);
         }
-        return fallback;
+        return saved && typeof saved === "object" ? { ...fallback, ...saved } : fallback;
       });
 
       const [feedbackItems, setFeedbackItems] = useState(() => {
