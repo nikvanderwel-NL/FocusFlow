@@ -368,6 +368,7 @@
       const [fbReady, setFbReady] = useState(Boolean(window.FocusFlowFirebase));
       const [user, setUser] = useState(null);
       const [syncStatus, setSyncStatus] = useState("Lokaal");
+      const [isSyncing, setIsSyncing] = useState(false);
       const [syncError, setSyncError] = useState("");
       const skipNextCloudWriteRef = useRef(false);
       const skipNextCloudFeedbackRef = useRef(false);
@@ -616,6 +617,16 @@
           console.error("Opslaan mislukt:", err);
           setSyncStatus("Fout bij opslaan");
           setSyncError(err.message || "Kon niet opslaan in Firestore.");
+        }
+      }
+
+      async function handleSyncNow() {
+        if (!fbReady || !window.FocusFlowFirebase || !user || isSyncing) return;
+        setIsSyncing(true);
+        try {
+          await saveTasksToCloud(tasks, feedbackItems, invoices, invoiceDefaults);
+        } finally {
+          setIsSyncing(false);
         }
       }
 
@@ -1812,8 +1823,42 @@
                     >
                       <FocusFlowMark className="h-4 w-4" />
                     </div>
-                    <span className="text-sm font-bold">FocusFlow</span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">• {syncStatus}</span>
+                  <span className="text-sm font-bold">FocusFlow</span>
+                  <button
+                    type="button"
+                    onClick={handleSyncNow}
+                    disabled={isSyncing || !user || !fbReady}
+                    aria-label="Handmatig synchroniseren met de database"
+                    title={
+                      isSyncing
+                        ? "Synchroniseren is bezig…"
+                        : !user || !fbReady
+                        ? "Niet ingelogd — alleen lokaal"
+                        : `Handmatig synchroniseren (${syncStatus})`
+                    }
+                    className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${isSyncing ? "animate-spin" : ""} ${user && fbReady ? "border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500" : "border-transparent text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50"}`}
+                  >
+                    <svg
+                      className="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 12a9 9 0 00-9-9 9.75 9.75 0 00-6.74 2.74L3 8" />
+                      <path d="M3 3v5h5" />
+                      <path d="M21 12a9 9 0 019 9 9.75 9.75 0 01-6.74-2.74L21 16" />
+                      <path d="M16 21v5h-5" />
+                    </svg>
+                  </button>
+                  <span
+                    className={`text-xs font-medium ${isSyncing ? "text-amber-500 dark:text-amber-400 animate-pulse" : syncStatus === "Lokaal" || syncStatus === "Alleen lokaal" ? "text-slate-500 dark:text-slate-500" : syncStatus.includes("Fout") ? "text-rose-500 dark:text-rose-400" : "text-emerald-500 dark:text-emerald-400"}`}
+                  >
+                    {syncStatus}
+                  </span>
                   </div>
                 </div>
               </div>
