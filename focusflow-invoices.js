@@ -469,15 +469,63 @@
 
     const draftTotal = useMemo(() => calculateInvoiceTotal(draft.lines), [draft.lines]);
 
+    const unpaidCount = useMemo(
+      () => invoices.filter((inv) => inv.status !== "betaald").length,
+      [invoices]
+    );
+    const openBarDutyCount = useMemo(
+      () =>
+        invoices.filter((inv) => {
+          const s = inv.barDutyStatus || "open";
+          return s !== "nvt" && s !== "uitbetaald";
+        }).length,
+      [invoices]
+    );
+
     return (
       <section className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div>
             <h2 className="text-lg font-bold">Facturen</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Afzender: {normalizedDefaults.senderName} • {invoices.length} facturen totaal
             </p>
           </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="text-center">
+                <div
+                  className={`text-2xl font-extrabold leading-none tabular-nums ${
+                    unpaidCount > 0
+                      ? "text-orange-600 dark:text-orange-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  }`}
+                >
+                  {unpaidCount}
+                </div>
+                <div className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Nog niet betaald
+                </div>
+              </div>
+              <div className="h-8 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
+              <div className="text-center">
+                <div
+                  className={`text-2xl font-extrabold leading-none tabular-nums ${
+                    openBarDutyCount > 0
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  }`}
+                >
+                  {openBarDutyCount}
+                </div>
+                <div className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Bardienst open
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

@@ -200,7 +200,10 @@
       HamburgerMenuIcon,
       CheckmarkIcon,
       CopyIcon,
-      SortIcon
+      SortIcon,
+      CalendarIcon,
+      ListIcon,
+      SearchIcon
     } = window.FocusFlowUI;
 
     const {
@@ -384,7 +387,7 @@
         return Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
       });
 
-      const [activeProject, setActiveProject] = useState("werk");
+      const [activeProject, setActiveProject] = useState("all");
       const [viewMode, setViewMode] = useState(() => (window.innerWidth < 768 ? "day" : "split"));
       const [dayLayout, setDayLayout] = useState("focus");
       const [selectedDate, setSelectedDate] = useState(() => toDateStr());
@@ -401,6 +404,8 @@
       const pullActiveRef = useRef(false);
       const pullDistanceRef = useRef(0);
       const [searchQuery, setSearchQuery] = useState("");
+      const [searchOpen, setSearchOpen] = useState(false);
+      const searchInputRef = useRef(null);
       const [menuOpen, setMenuOpen] = useState(false);
       const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
       const [feedbackListModalOpen, setFeedbackListModalOpen] = useState(false);
@@ -526,6 +531,56 @@
         window.addEventListener("keydown", handleNewTaskShortcut);
         return () => window.removeEventListener("keydown", handleNewTaskShortcut);
       }, [newTaskModalOpen]);
+
+      useEffect(() => {
+        function handleGlobalNewTaskKey(e) {
+          if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+          if ((e.key || "").toLowerCase() !== "n") return;
+          const target = e.target;
+          const tagName = target && target.tagName ? target.tagName.toUpperCase() : "";
+          if (
+            tagName === "INPUT" ||
+            tagName === "TEXTAREA" ||
+            tagName === "SELECT" ||
+            (target && target.isContentEditable)
+          ) {
+            return;
+          }
+          if (
+            newTaskModalOpen ||
+            editingTask ||
+            feedbackModalOpen ||
+            feedbackListModalOpen ||
+            document.querySelector('[role="dialog"], .fixed.inset-0')
+          ) {
+            return;
+          }
+          e.preventDefault();
+          const options =
+            viewMode === "backlog"
+              ? { date: "", daily: false }
+              : viewMode === "daily"
+              ? { date: toDateStr(), daily: true }
+              : { date: selectedDate || toDateStr(), daily: false };
+          openNewTaskModal(options);
+        }
+        window.addEventListener("keydown", handleGlobalNewTaskKey);
+        return () => window.removeEventListener("keydown", handleGlobalNewTaskKey);
+      }, [
+        newTaskModalOpen,
+        editingTask,
+        feedbackModalOpen,
+        feedbackListModalOpen,
+        viewMode,
+        selectedDate,
+        activeProject
+      ]);
+
+      useEffect(() => {
+        if (searchOpen && searchInputRef.current) {
+          searchInputRef.current.focus();
+        }
+      }, [searchOpen]);
 
       useEffect(() => {
         function handleGlobalFeedbackShortcut(e) {
@@ -1628,8 +1683,7 @@
           { id: "day", label: "Per Dag" },
           { id: "daily", label: `Daily (${dailyMarkedTasks.length})` },
           { id: "backlog", label: `Backlog (${backlogTasks.length})` },
-          { id: "overdue", label: `Overdue (${overdueTasks.length})` },
-          { id: "logbook", label: "Logboek" }
+          { id: "overdue", label: `Overdue (${overdueTasks.length})` }
         ];
         if (activeProject === "verburch") {
           return [...baseTabs, { id: "invoices", label: `Facturen (${openInvoicesCount})` }];
@@ -2080,6 +2134,27 @@
             <div className="mx-auto max-w-7xl px-4 py-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
                 <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Projecten">
+                  <button
+                    type="button"
+                    onClick={() => setActiveProject("all")}
+                    className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                      activeProject === "all"
+                        ? "border-transparent bg-purple-600 text-white shadow-sm"
+                        : "border-purple-200 bg-purple-50/70 text-purple-800 hover:bg-purple-100 dark:border-purple-900/70 dark:bg-purple-950/30 dark:text-purple-300 dark:hover:bg-purple-950/60"
+                    }`}
+                  >
+                    <span>Alle</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                        activeProject === "all"
+                          ? "bg-white/20 text-white"
+                          : "bg-white/80 text-purple-800 dark:bg-slate-900/80 dark:text-purple-200"
+                      }`}
+                    >
+                      {tasks.filter((t) => t.status === "todo").length}
+                    </span>
+                  </button>
+
                   {PROJECTS.map((proj) => {
                     const isActive = activeProject === proj.id;
                     const activeStyles =
@@ -2121,27 +2196,6 @@
                       </button>
                     );
                   })}
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveProject("all")}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
-                      activeProject === "all"
-                        ? "border-transparent bg-purple-600 text-white shadow-sm"
-                        : "border-purple-200 bg-purple-50/70 text-purple-800 hover:bg-purple-100 dark:border-purple-900/70 dark:bg-purple-950/30 dark:text-purple-300 dark:hover:bg-purple-950/60"
-                    }`}
-                  >
-                    <span>Alle</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                        activeProject === "all"
-                          ? "bg-white/20 text-white"
-                          : "bg-white/80 text-purple-800 dark:bg-slate-900/80 dark:text-purple-200"
-                      }`}
-                    >
-                      {tasks.filter((t) => t.status === "todo").length}
-                    </span>
-                  </button>
                 </div>
 
                 <div className="flex items-center gap-3">
@@ -2252,6 +2306,22 @@
                             ) : (
                               <span className="text-slate-400 dark:text-slate-600">↺</span>
                             )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewMode("logbook");
+                              setMenuOpen(false);
+                            }}
+                            className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium ${
+                              viewMode === "logbook"
+                                ? accent.badge
+                                : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                            }`}
+                          >
+                            <span>Logboek</span>
+                            <span>✓</span>
                           </button>
 
                           <button
@@ -2385,29 +2455,55 @@
 
           <main className="mx-auto max-w-7xl px-4 pt-5">
             {viewMode !== "invoices" && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex flex-1 items-center gap-2 min-w-[220px]">
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Zoeken:</span>
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter op titel of notitie..."
-                    aria-label="Zoek taken op titel of notitie"
-                    className={`w-full max-w-sm rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs outline-none ${accent.focusRing} dark:border-slate-700 dark:bg-slate-950`}
-                  />
-                  {searchQuery && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex items-center gap-2">
+                  {!searchOpen && !searchQuery ? (
                     <button
                       type="button"
-                      onClick={() => setSearchQuery("")}
-                      className="text-xs font-medium text-slate-500 underline hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                      onClick={() => setSearchOpen(true)}
+                      aria-label="Zoek taken"
+                      title="Zoeken"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                     >
-                      Wissen
+                      <SearchIcon className="h-4 w-4" />
                     </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <div className="relative flex items-center">
+                        <SearchIcon className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+                        <input
+                          ref={searchInputRef}
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                              setSearchQuery("");
+                              setSearchOpen(false);
+                            }
+                          }}
+                          placeholder="Filter op titel of notitie..."
+                          aria-label="Zoek taken op titel of notitie"
+                          className={`w-56 sm:w-72 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs outline-none ${accent.focusRing} dark:border-slate-700 dark:bg-slate-950`}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery("");
+                          setSearchOpen(false);
+                        }}
+                        aria-label="Zoekbalk sluiten"
+                        title="Sluiten"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      >
+                        ✕
+                      </button>
+                    </div>
                   )}
                 </div>
                 <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                  Tip: sleep taken op een dag in de weekstrip of op de backlog.
+                  Tip: druk op N voor een nieuwe taak of sleep taken op een dag/backlog.
                 </span>
               </div>
             )}
@@ -2608,28 +2704,32 @@
                         >
                           Vandaag
                         </button>
-                        <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs dark:bg-slate-800">
+                        <div className="flex flex-row items-center rounded-lg bg-slate-100 p-0.5 text-xs dark:bg-slate-800">
                           <button
                             type="button"
                             onClick={() => setDayLayout("focus")}
-                            className={`rounded-md px-2.5 py-1 ${
+                            aria-label="Dagfocus"
+                            title="Dagfocus"
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition ${
                               dayLayout === "focus"
                                 ? accent.activeTab
-                                : "text-slate-600 dark:text-slate-300"
+                                : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                             }`}
                           >
-                            Dagfocus
+                            <CalendarIcon className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDayLayout("agenda")}
-                            className={`rounded-md px-2.5 py-1 ${
+                            aria-label="Per dag onder elkaar"
+                            title="Per dag onder elkaar"
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition ${
                               dayLayout === "agenda"
                                 ? accent.activeTab
-                                : "text-slate-600 dark:text-slate-300"
+                                : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                             }`}
                           >
-                            Per dag onder elkaar
+                            <ListIcon className="h-4 w-4" />
                           </button>
                         </div>
                         {renderNewTaskTrigger(
@@ -3196,7 +3296,7 @@
                         onClick={handleCopyFeedbackForGemini}
                         className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                       >
-                        {feedbackCopied ? "✓ Gekopieerd voor Gemini" : "Kopieer voor Gemini"}
+                        {feedbackCopied ? "✓ Gekopieerd" : "Kopieer"}
                       </button>
                     )}
                     <button
