@@ -36,7 +36,7 @@
     if (!rec || rec.type === "none") return null;
 
     const mode = rec.mode || "from_completion";
-    const anchorStr = mode === "from_due" && task.targetDate ? task.targetDate : completedDateStr;
+    const anchorStr = mode === "from_due" && task.recurrenceBaseDate ? task.recurrenceBaseDate : (mode === "from_due" && task.targetDate ? task.targetDate : completedDateStr);
 
     if (rec.type === "daily") return addDaysStr(anchorStr, 1);
     if (rec.type === "weekdays") {

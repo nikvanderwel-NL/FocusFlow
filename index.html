@@ -246,7 +246,8 @@
         ...task,
         project: task.project || "werk",
         daily: Boolean(task.daily),
-        dailyNote: task.dailyNote || ""
+        dailyNote: task.dailyNote || "",
+        recurrenceBaseDate: task.recurrenceBaseDate || task.targetDate || null
       };
     }
 
@@ -262,6 +263,7 @@
         dailyNote: "",
         recurrence: { type: "weekly", interval: 1, unit: "weeks", mode: "from_completion" },
         completions: [],
+        recurrenceBaseDate: toDateStr(),
         createdAt: new Date().toISOString()
       },
       {
@@ -275,6 +277,7 @@
         dailyNote: "Kort toelichten in de daily.",
         recurrence: { type: "weekdays", interval: 1, unit: "days", mode: "from_completion" },
         completions: [],
+        recurrenceBaseDate: toDateStr(),
         createdAt: new Date().toISOString()
       },
       {
@@ -288,6 +291,7 @@
         dailyNote: "",
         recurrence: { type: "none", interval: 1, unit: "days", mode: "from_completion" },
         completions: [],
+        recurrenceBaseDate: null,
         createdAt: new Date().toISOString()
       }
     ];
@@ -950,6 +954,7 @@
           daily: Boolean(newDaily),
           dailyNote: "",
           recurrence,
+          recurrenceBaseDate: newDate || null,
           completions: [],
           createdAt: new Date().toISOString()
         };
@@ -1006,6 +1011,7 @@
                   ...t,
                   status: "todo",
                   targetDate: nextDue,
+                  recurrenceBaseDate: nextDue,
                   daily: nextDaily,
                   lastCompletedAt: nowIso,
                   completions: nextCompletions
@@ -1146,6 +1152,7 @@
                     title: editingTask.title.trim(),
                     project: editingTask.project || "werk",
                     targetDate: editingTask.targetDate || null,
+                    recurrenceBaseDate: editingTask.targetDate || null,
                     notes: (editingTask.notes || "").trim(),
                     daily: Boolean(editingTask.daily),
                     dailyNote: editingTask.dailyNote || "",
