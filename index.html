@@ -83,6 +83,9 @@
       color: #94a3b8;
       pointer-events: none;
     }
+    html, body {
+      overscroll-behavior-y: contain;
+    }
     @page {
       size: A4 portrait;
       margin: 0;
@@ -392,6 +395,11 @@
       );
       const [backlogSortOpen, setBacklogSortOpen] = useState(false);
       const backlogSortRef = useRef(null);
+      const [pullDistance, setPullDistance] = useState(0);
+      const [isPullRefreshing, setIsPullRefreshing] = useState(false);
+      const pullStartRef = useRef(null);
+      const pullActiveRef = useRef(false);
+      const pullDistanceRef = useRef(0);
       const [searchQuery, setSearchQuery] = useState("");
       const [menuOpen, setMenuOpen] = useState(false);
       const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
@@ -602,6 +610,113 @@
           document.removeEventListener("keydown", onKeyDown);
         };
       }, [backlogSortOpen]);
+
+      useEffect(() => {
+        const PULL_THRESHOLD = 68;
+        const resetPull = () => {
+          pullStartRef.current = null;
+          pullActiveRef.current = false;
+          pullDistanceRef.current = 0;
+          setPullDistance(0);
+        };
+
+        function onTouchStart(e) {
+          if (isPullRefreshing) return;
+          if (!e.touches || e.touches.length !== 1) return;
+          if (
+            editingTask ||
+            newTaskModalOpen ||
+            feedbackModalOpen ||
+            feedbackListModalOpen ||
+            draggedTaskId
+          ) {
+            return;
+          }
+          if (e.target && e.target.closest && e.target.closest('[role="dialog"], .fixed.inset-0')) {
+            return;
+          }
+          const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+          if (scrollTop > 0) return;
+
+          const touch = e.touches[0];
+          pullStartRef.current = { x: touch.clientX, y: touch.clientY };
+          pullActiveRef.current = false;
+          pullDistanceRef.current = 0;
+        }
+
+        function onTouchMove(e) {
+          if (!pullStartRef.current || isPullRefreshing) return;
+          if (!e.touches || e.touches.length !== 1) {
+            resetPull();
+            return;
+          }
+          const touch = e.touches[0];
+          const dx = Math.abs(touch.clientX - pullStartRef.current.x);
+          const dy = touch.clientY - pullStartRef.current.y;
+
+          if (!pullActiveRef.current) {
+            if (dy <= 0 || dx > dy) {
+              pullStartRef.current = null;
+              return;
+            }
+            if (dy < 10) return;
+            const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+            if (scrollTop > 0) {
+              pullStartRef.current = null;
+              return;
+            }
+            pullActiveRef.current = true;
+          }
+
+          if (dy > 0) {
+            if (e.cancelable) e.preventDefault();
+            const damped = Math.min(110, Math.round(dy * 0.55));
+            pullDistanceRef.current = damped;
+            setPullDistance(damped);
+          } else {
+            resetPull();
+          }
+        }
+
+        function onTouchEnd() {
+          if (!pullActiveRef.current) {
+            pullStartRef.current = null;
+            return;
+          }
+          const finalDist = pullDistanceRef.current;
+          pullStartRef.current = null;
+          pullActiveRef.current = false;
+          pullDistanceRef.current = 0;
+
+          if (finalDist >= PULL_THRESHOLD) {
+            setIsPullRefreshing(true);
+            setPullDistance(52);
+            setTimeout(() => {
+              window.location.reload();
+            }, 150);
+          } else {
+            setPullDistance(0);
+          }
+        }
+
+        window.addEventListener("touchstart", onTouchStart, { passive: true });
+        window.addEventListener("touchmove", onTouchMove, { passive: false });
+        window.addEventListener("touchend", onTouchEnd, { passive: true });
+        window.addEventListener("touchcancel", resetPull, { passive: true });
+        return () => {
+          window.removeEventListener("touchstart", onTouchStart);
+          window.removeEventListener("touchmove", onTouchMove);
+          window.removeEventListener("touchend", onTouchEnd);
+          window.removeEventListener("touchcancel", resetPull);
+        };
+      }, [
+        isPullRefreshing,
+        editingTask,
+        newTaskModalOpen,
+        feedbackModalOpen,
+        feedbackListModalOpen,
+        draggedTaskId
+      ]);
 
       useEffect(() => {
         if (!menuOpen) return;
@@ -1930,6 +2045,37 @@
 
       return (
         <div className="min-h-screen pb-24">
+          {(pullDistance > 0 || isPullRefreshing) && (
+            <div
+              className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center transition-transform duration-150"
+              style={{
+                transform: `translateY(${Math.max(8, pullDistance - 34)}px)`
+              }}
+              aria-live="polite"
+            >
+              <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200">
+                <span
+                  className={`inline-block text-sm leading-none ${
+                    isPullRefreshing ? "animate-spin" : "transition-transform duration-150"
+                  }`}
+                  style={
+                    !isPullRefreshing
+                      ? { transform: `rotate(${pullDistance >= 68 ? 180 : 0}deg)` }
+                      : undefined
+                  }
+                >
+                  ↻
+                </span>
+                <span>
+                  {isPullRefreshing
+                    ? "Vernieuwen..."
+                    : pullDistance >= 68
+                    ? "Laat los om te vernieuwen"
+                    : "Sleep omlaag om te vernieuwen"}
+                </span>
+              </div>
+            </div>
+          )}
           <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
             <div className="mx-auto max-w-7xl px-4 py-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
