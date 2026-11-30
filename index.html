@@ -849,6 +849,9 @@
         setTasks((prev) => {
           const snapshot = cloneValue(prev);
           const next = typeof updater === "function" ? updater(prev) : updater;
+          try {
+            writeJsonStorage(LOCAL_STORAGE_KEY, next);
+          } catch {}
           setUndoStack((stack) => [...stack.slice(-19), { tasks: snapshot, label: actionLabel }]);
           if (skipNextCloudWriteRef.current) {
             skipNextCloudWriteRef.current = false;
