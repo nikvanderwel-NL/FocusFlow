@@ -215,6 +215,7 @@
     } = window.FocusFlowDatesMarkdown;
 
     const LOCAL_STORAGE_KEY = "focusflow_tasks_v3";
+    const LOCAL_STORAGE_SYNC_KEY = "focusflow_tasks_synced_at";
     const THEME_STORAGE_KEY = "focusflow_theme_v1";
     const FEEDBACK_STORAGE_KEY = "focusflow_feedback_v1";
     const INVOICES_STORAGE_KEY = "focusflow_invoices_v1";
@@ -477,6 +478,9 @@
 
       useEffect(() => {
         writeJsonStorage(LOCAL_STORAGE_KEY, tasks);
+        try {
+          localStorage.setItem(LOCAL_STORAGE_SYNC_KEY, new Date().toISOString());
+        } catch {}
       }, [tasks]);
 
       useEffect(() => {
@@ -554,7 +558,14 @@
             setSyncError("");
             if (snap.exists()) {
               const data = snap.data();
-              if (Array.isArray(data.tasks)) {
+              const localSyncedAt = localStorage.getItem(LOCAL_STORAGE_SYNC_KEY);
+              const cloudUpdatedAt = data.updatedAt;
+              const isCloudNewer =
+                !localSyncedAt ||
+                !cloudUpdatedAt ||
+                new Date(cloudUpdatedAt) > new Date(localSyncedAt);
+
+              if (Array.isArray(data.tasks) && isCloudNewer) {
                 skipNextCloudWriteRef.current = true;
                 setTasks(data.tasks.map(normalizeTask));
               }
@@ -851,6 +862,7 @@
           const next = typeof updater === "function" ? updater(prev) : updater;
           try {
             writeJsonStorage(LOCAL_STORAGE_KEY, next);
+            localStorage.setItem(LOCAL_STORAGE_SYNC_KEY, new Date().toISOString());
           } catch {}
           setUndoStack((stack) => [...stack.slice(-19), { tasks: snapshot, label: actionLabel }]);
           if (skipNextCloudWriteRef.current) {
