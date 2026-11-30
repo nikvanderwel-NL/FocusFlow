@@ -196,7 +196,8 @@
       DeleteTrashIcon,
       HamburgerMenuIcon,
       CheckmarkIcon,
-      CopyIcon
+      CopyIcon,
+      SortIcon
     } = window.FocusFlowUI;
 
     const {
@@ -220,6 +221,51 @@
     const FEEDBACK_STORAGE_KEY = "focusflow_feedback_v1";
     const INVOICES_STORAGE_KEY = "focusflow_invoices_v1";
     const INVOICE_DEFAULTS_STORAGE_KEY = "focusflow_invoice_defaults_v1";
+    const BACKLOG_SORT_STORAGE_KEY = "focusflow_backlog_sort_v1";
+
+    const BACKLOG_SORT_OPTIONS = [
+      { id: "newest", label: "Nieuwste eerst" },
+      { id: "oldest", label: "Oudste eerst" },
+      { id: "title_asc", label: "Titel (A–Z)" },
+      { id: "title_desc", label: "Titel (Z–A)" },
+      { id: "project", label: "Project" },
+      { id: "daily_first", label: "Daily eerst" }
+    ];
+
+    function sortTasksList(list, sortBy) {
+      const copy = [...list];
+      const byNewest = (a, b) => {
+        const ta = a.createdAt ? Date.parse(a.createdAt) || 0 : 0;
+        const tb = b.createdAt ? Date.parse(b.createdAt) || 0 : 0;
+        return tb - ta;
+      };
+      if (sortBy === "oldest") {
+        return copy.sort((a, b) => -byNewest(a, b));
+      }
+      if (sortBy === "title_asc") {
+        return copy.sort((a, b) => (a.title || "").localeCompare(b.title || "", "nl"));
+      }
+      if (sortBy === "title_desc") {
+        return copy.sort((a, b) => (b.title || "").localeCompare(a.title || "", "nl"));
+      }
+      if (sortBy === "project") {
+        return copy.sort((a, b) => {
+          const cmp = getProjectLabel(a.project || "werk").localeCompare(
+            getProjectLabel(b.project || "werk"),
+            "nl"
+          );
+          return cmp !== 0 ? cmp : byNewest(a, b);
+        });
+      }
+      if (sortBy === "daily_first") {
+        return copy.sort((a, b) => {
+          const da = a.daily ? 1 : 0;
+          const db = b.daily ? 1 : 0;
+          return db !== da ? db - da : byNewest(a, b);
+        });
+      }
+      return copy.sort(byNewest);
+    }
 
     function readJsonStorage(key, fallback) {
       try {
@@ -341,6 +387,11 @@
       const [selectedDate, setSelectedDate] = useState(() => toDateStr());
       const [showDoneInDay, setShowDoneInDay] = useState(true);
       const [backlogFilter, setBacklogFilter] = useState("all");
+      const [backlogSort, setBacklogSort] = useState(() =>
+        readJsonStorage(BACKLOG_SORT_STORAGE_KEY, "newest")
+      );
+      const [backlogSortOpen, setBacklogSortOpen] = useState(false);
+      const backlogSortRef = useRef(null);
       const [searchQuery, setSearchQuery] = useState("");
       const [menuOpen, setMenuOpen] = useState(false);
       const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
@@ -529,6 +580,28 @@
       useEffect(() => {
         writeJsonStorage(FEEDBACK_STORAGE_KEY, feedbackItems);
       }, [feedbackItems]);
+
+      useEffect(() => {
+        writeJsonStorage(BACKLOG_SORT_STORAGE_KEY, backlogSort);
+      }, [backlogSort]);
+
+      useEffect(() => {
+        if (!backlogSortOpen) return;
+        function onDocClick(e) {
+          if (backlogSortRef.current && !backlogSortRef.current.contains(e.target)) {
+            setBacklogSortOpen(false);
+          }
+        }
+        function onKeyDown(e) {
+          if (e.key === "Escape") setBacklogSortOpen(false);
+        }
+        document.addEventListener("mousedown", onDocClick);
+        document.addEventListener("keydown", onKeyDown);
+        return () => {
+          document.removeEventListener("mousedown", onDocClick);
+          document.removeEventListener("keydown", onKeyDown);
+        };
+      }, [backlogSortOpen]);
 
       useEffect(() => {
         if (!menuOpen) return;
@@ -1330,12 +1403,13 @@
       }, [filteredTasks, todayStr]);
 
       const backlogTasks = useMemo(() => {
-        return filteredTasks.filter((t) => t.status === "todo" && !t.targetDate).filter((t) => {
+        const filtered = filteredTasks.filter((t) => t.status === "todo" && !t.targetDate).filter((t) => {
           if (backlogFilter === "recurring") return t.recurrence && t.recurrence.type !== "none";
           if (backlogFilter === "notes") return hasMarkdownContent(t.notes);
           return true;
         });
-      }, [filteredTasks, backlogFilter]);
+        return sortTasksList(filtered, backlogSort);
+      }, [filteredTasks, backlogFilter, backlogSort]);
 
       const upcomingDaysList = useMemo(() => {
         return Array.from({ length: 7 }, (_, idx) => addDaysStr(todayStr, idx));
@@ -1487,15 +1561,22 @@
             <div className="flex items-start gap-3">
               <button
                 type="button"
+                disabled={isCompletedEntry && hasRecurrence}
                 onClick={() => handleToggleComplete(task.id)}
-                title={isDone && !hasRecurrence ? "Zet terug op To do" : "Markeer als gedaan"}
+                title={
+                  isCompletedEntry && hasRecurrence
+                    ? "Afgerond op deze dag • Volgende instantie is ingepland"
+                    : isDone && !hasRecurrence
+                    ? "Zet terug op To do"
+                    : "Markeer als gedaan"
+                }
                 className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
-                  isDone && !hasRecurrence
+                  isDone
                     ? "border-emerald-500 bg-emerald-500 text-white"
                     : "border-slate-300 hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400"
-                }`}
+                } ${isCompletedEntry && hasRecurrence ? "cursor-default opacity-90" : ""}`}
               >
-                {isDone && !hasRecurrence && (
+                {isDone && (
                   <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                     <path
                       fillRule="evenodd"
@@ -1686,8 +1767,15 @@
       }
 
       function renderDailyChecklistCard(task, sectionTag) {
-        const isDone = task.status === "done";
         const hasRecurrence = task.recurrence && task.recurrence.type !== "none";
+        const isCompletedToday =
+          hasRecurrence &&
+          Array.isArray(task.completions) &&
+          task.completions.some((c) => {
+            const cDate = c.completedAt ? toDateStr(new Date(c.completedAt)) : c.scheduledDate;
+            return cDate === todayStr;
+          });
+        const isDone = task.status === "done" || isCompletedToday;
         const hasNotes = hasMarkdownContent(task.notes);
         const isNotesOpen = Boolean(expandedNotesIds[`daily-${sectionTag}-${task.id}`]);
 
@@ -1704,15 +1792,22 @@
               <div className="flex items-start gap-3 min-w-0 flex-1">
                 <button
                   type="button"
+                  disabled={isCompletedToday && hasRecurrence}
                   onClick={() => handleToggleComplete(task.id)}
-                  title={isDone && !hasRecurrence ? "Zet terug op To do" : "Markeer als gedaan"}
+                  title={
+                    isCompletedToday && hasRecurrence
+                      ? "Vandaag afgerond • Volgende instantie is ingepland"
+                      : isDone && !hasRecurrence
+                      ? "Zet terug op To do"
+                      : "Markeer als gedaan"
+                  }
                   className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
-                    isDone && !hasRecurrence
+                    isDone
                       ? "border-emerald-500 bg-emerald-500 text-white"
                       : "border-slate-300 hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400"
-                  }`}
+                  } ${isCompletedToday && hasRecurrence ? "cursor-default opacity-90" : ""}`}
                 >
-                  {isDone && !hasRecurrence && (
+                  {isDone && (
                     <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                       <path
                         fillRule="evenodd"
@@ -2617,7 +2712,54 @@
                         </p>
                       </div>
 
-                      <div className="shrink-0">
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="relative" ref={backlogSortRef}>
+                          <button
+                            type="button"
+                            onClick={() => setBacklogSortOpen((o) => !o)}
+                            aria-label="Backlog sorteren"
+                            aria-expanded={backlogSortOpen}
+                            title={`Sorteren: ${
+                              BACKLOG_SORT_OPTIONS.find((opt) => opt.id === backlogSort)?.label ||
+                              "Nieuwste eerst"
+                            }`}
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                              backlogSort !== "newest"
+                                ? `${accent.badge} border-transparent`
+                                : "border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                            }`}
+                          >
+                            <SortIcon className="h-4 w-4" />
+                          </button>
+
+                          {backlogSortOpen && (
+                            <div className="absolute right-0 top-full z-20 mt-1.5 w-44 rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                              <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                                Sorteren op
+                              </div>
+                              {BACKLOG_SORT_OPTIONS.map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setBacklogSort(opt.id);
+                                    setBacklogSortOpen(false);
+                                  }}
+                                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                                    backlogSort === opt.id
+                                      ? `${accent.badge} font-semibold`
+                                      : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                                  }`}
+                                >
+                                  <span>{opt.label}</span>
+                                  {backlogSort === opt.id && (
+                                    <CheckmarkIcon className="h-3.5 w-3.5 shrink-0" />
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                         {renderNewTaskTrigger({ date: "", daily: false }, "Nieuwe taak in backlog toevoegen")}
                       </div>
                     </div>

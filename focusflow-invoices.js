@@ -1090,8 +1090,9 @@
                     <div className="text-xs text-slate-800 leading-relaxed space-y-3.5 max-w-xl">
                       <p>
                         Wij verzoeken u vriendelijk het totaalbedrag per omgaande over te maken
-                        op rekeningnummer{" "}
-                        <strong className="text-slate-900 font-semibold">
+                        op rekeningnummer
+                        <br />
+                        <strong className="text-slate-900 font-semibold whitespace-nowrap">
                           {normalizedDefaults.senderIban}
                         </strong>
                         {normalizedDefaults.senderAccountHolder
