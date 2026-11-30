@@ -2454,59 +2454,6 @@
           )}
 
           <main className="mx-auto max-w-7xl px-4 pt-5">
-            {viewMode !== "invoices" && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex items-center gap-2">
-                  {!searchOpen && !searchQuery ? (
-                    <button
-                      type="button"
-                      onClick={() => setSearchOpen(true)}
-                      aria-label="Zoek taken"
-                      title="Zoeken"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                    >
-                      <SearchIcon className="h-4 w-4" />
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-1.5">
-                      <div className="relative flex items-center">
-                        <SearchIcon className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
-                        <input
-                          ref={searchInputRef}
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Escape") {
-                              setSearchQuery("");
-                              setSearchOpen(false);
-                            }
-                          }}
-                          placeholder="Filter op titel of notitie..."
-                          aria-label="Zoek taken op titel of notitie"
-                          className={`w-56 sm:w-72 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs outline-none ${accent.focusRing} dark:border-slate-700 dark:bg-slate-950`}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchQuery("");
-                          setSearchOpen(false);
-                        }}
-                        aria-label="Zoekbalk sluiten"
-                        title="Sluiten"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                  Tip: druk op N voor een nieuwe taak of sleep taken op een dag/backlog.
-                </span>
-              </div>
-            )}
 
             {viewMode === "invoices" && activeProject === "verburch" && InvoicesSection && (
               <InvoicesSection
@@ -2959,6 +2906,27 @@
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (searchOpen || searchQuery) {
+                              setSearchQuery("");
+                              setSearchOpen(false);
+                            } else {
+                              setSearchOpen(true);
+                            }
+                          }}
+                          aria-label="Zoek taken"
+                          aria-expanded={searchOpen || Boolean(searchQuery)}
+                          title={searchOpen || searchQuery ? "Zoekbalk sluiten" : "Zoeken"}
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                            searchOpen || searchQuery
+                              ? `${accent.badge} border-transparent`
+                              : "border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          <SearchIcon className="h-4 w-4" />
+                        </button>
                         <div className="relative" ref={backlogSortRef}>
                           <button
                             type="button"
@@ -3009,6 +2977,41 @@
                         {renderNewTaskTrigger({ date: "", daily: false }, "Nieuwe taak in backlog toevoegen")}
                       </div>
                     </div>
+
+                    {(searchOpen || searchQuery) && (
+                      <div className="mt-3 flex items-center gap-1.5">
+                        <div className="relative flex flex-1 items-center">
+                          <SearchIcon className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+                          <input
+                            ref={searchInputRef}
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                setSearchQuery("");
+                                setSearchOpen(false);
+                              }
+                            }}
+                            placeholder="Filter op titel of notitie..."
+                            aria-label="Zoek taken op titel of notitie"
+                            className={`w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs outline-none ${accent.focusRing} dark:border-slate-700 dark:bg-slate-950`}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery("");
+                            setSearchOpen(false);
+                          }}
+                          aria-label="Zoekbalk sluiten"
+                          title="Sluiten"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    )}
 
                     <div className="mt-3 inline-flex rounded-lg bg-slate-100 p-0.5 text-xs dark:bg-slate-800">
                       {[
