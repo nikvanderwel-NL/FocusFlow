@@ -15,7 +15,11 @@
     logoUrl: "",
     sponsorLogoUrl: "",
     sponsorLabel: "Parksponsor",
-    presetLines: []
+    presetLines: [
+      { id: "preset-zaalhuur", subject: "Zaalhuur", quantity: 1, total: 0 },
+      { id: "preset-consumpties", subject: "Consumpties", quantity: 1, total: 0 },
+      { id: "preset-bardienst", subject: "Vergoeding bardienst", quantity: 1, total: 0 }
+    ]
   };
 
   function normalizeLineItem(line, idx = 0) {
@@ -74,7 +78,9 @@
         typeof base.sponsorLabel === "string" && base.sponsorLabel.trim()
           ? base.sponsorLabel
           : DEFAULT_INVOICE_DEFAULTS.sponsorLabel,
-      presetLines: rawLines.map((l, idx) => normalizeLineItem(l, idx))
+      presetLines: (rawLines.length > 0 ? rawLines : DEFAULT_INVOICE_DEFAULTS.presetLines).map(
+        (l, idx) => normalizeLineItem(l, idx)
+      )
     };
   }
 
@@ -192,6 +198,12 @@
       return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300";
     }
     return "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300";
+  }
+
+  function formatBarDutyLabel(status) {
+    if (status === "nvt") return "Nvt";
+    if (status === "uitbetaald") return "Uitbetaald";
+    return "Open";
   }
 
   function buildEmptyDraft(todayStr, defaults, invoices = []) {
@@ -625,7 +637,7 @@
                             barStatus
                           )}`}
                         >
-                          Bardienst: {barStatus}
+                          Bardienst: {formatBarDutyLabel(barStatus)}
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -661,9 +673,9 @@
                         }
                         className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
                       >
-                        <option value="open">Bardienst: open</option>
-                        <option value="nvt">Bardienst: nvt</option>
-                        <option value="uitbetaald">Bardienst: uitbetaald</option>
+                        <option value="open">Bardienst: Open</option>
+                        <option value="nvt">Bardienst: Nvt</option>
+                        <option value="uitbetaald">Bardienst: Uitbetaald</option>
                       </select>
 
                       <select
@@ -678,16 +690,6 @@
                         <option value="verzonden">Verzonden</option>
                         <option value="betaald">Betaald</option>
                       </select>
-
-                      {inv.paymentLink && (
-                        <button
-                          type="button"
-                          onClick={() => handleCopyPaymentLink(inv.paymentLink)}
-                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
-                        >
-                          Kopieer link
-                        </button>
-                      )}
 
                       <button
                         type="button"
@@ -903,9 +905,9 @@
                       onChange={(e) => setDraft({ ...draft, barDutyStatus: e.target.value })}
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                     >
-                      <option value="open">open</option>
-                      <option value="nvt">nvt</option>
-                      <option value="uitbetaald">uitbetaald</option>
+                      <option value="open">Open</option>
+                      <option value="nvt">Nvt</option>
+                      <option value="uitbetaald">Uitbetaald</option>
                     </select>
                   </div>
                 </div>
