@@ -103,6 +103,23 @@
     return dateStr;
   }
 
+  function addOneMonthStr(dateStr) {
+    if (!dateStr) return "";
+    const parts = String(dateStr).trim().split("-");
+    if (parts.length !== 3) return "";
+    const year = Number(parts[0]);
+    const monthIndex = Number(parts[1]) - 1;
+    const day = Number(parts[2]);
+    if (!year || Number.isNaN(monthIndex) || !day) return "";
+    const targetMonthLastDay = new Date(year, monthIndex + 2, 0).getDate();
+    const clampedDay = Math.min(day, targetMonthLastDay);
+    const next = new Date(year, monthIndex + 1, clampedDay);
+    const y = next.getFullYear();
+    const m = String(next.getMonth() + 1).padStart(2, "0");
+    const d = String(next.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
   function getNextInvoiceNumber(invoices = [], issueDate = "") {
     let targetYear = 2027;
     if (issueDate) {
@@ -200,7 +217,7 @@
       clientPostalCity: "",
       clientEmail: "",
       issueDate: todayStr,
-      dueDate: todayStr,
+      dueDate: addOneMonthStr(todayStr),
       status: "open",
       barDutyStatus: "open",
       paymentLink: norm.defaultPaymentLink || "",
@@ -293,6 +310,7 @@
         clientAddress: inv.clientAddress || "",
         clientPostalCity: inv.clientPostalCity || "",
         clientEmail: inv.clientEmail || "",
+        dueDate: inv.dueDate || addOneMonthStr(inv.issueDate || todayStr),
         lines:
           Array.isArray(inv.lines) && inv.lines.length > 0
             ? inv.lines.map((l, idx) => normalizeLineItem(l, idx))
@@ -369,6 +387,7 @@
         clientAddress: (draft.clientAddress || "").trim(),
         clientPostalCity: (draft.clientPostalCity || "").trim(),
         clientEmail: (draft.clientEmail || "").trim(),
+        dueDate: draft.dueDate || addOneMonthStr(draft.issueDate || todayStr),
         totalAmount,
         updatedAt: nowIso,
         createdAt: draft.createdAt || nowIso
@@ -473,6 +492,15 @@
       () => invoices.filter((inv) => inv.status !== "betaald").length,
       [invoices]
     );
+    const overdueCount = useMemo(
+      () =>
+        invoices.filter((inv) => {
+          if (inv.status === "betaald") return false;
+          const due = inv.dueDate || addOneMonthStr(inv.issueDate || todayStr);
+          return Boolean(due && due < todayStr);
+        }).length,
+      [invoices, todayStr]
+    );
     const openBarDutyCount = useMemo(
       () =>
         invoices.filter((inv) => {
@@ -493,15 +521,24 @@
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center gap-4 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="text-center">
                 <div
                   className={`text-2xl font-extrabold leading-none tabular-nums ${
-                    unpaidCount > 0
-                      ? "text-orange-600 dark:text-orange-400"
-                      : "text-emerald-600 dark:text-emerald-400"
+                    overdueCount > 0
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-slate-900 dark:text-slate-100"
                   }`}
                 >
+                  {overdueCount}
+                </div>
+                <div className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Verlopen
+                </div>
+              </div>
+              <div className="h-8 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
+              <div className="text-center">
+                <div className="text-2xl font-extrabold leading-none tabular-nums text-slate-900 dark:text-slate-100">
                   {unpaidCount}
                 </div>
                 <div className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -513,8 +550,8 @@
                 <div
                   className={`text-2xl font-extrabold leading-none tabular-nums ${
                     openBarDutyCount > 0
-                      ? "text-amber-600 dark:text-amber-400"
-                      : "text-emerald-600 dark:text-emerald-400"
+                      ? "text-orange-600 dark:text-orange-400"
+                      : "text-slate-900 dark:text-slate-100"
                   }`}
                 >
                   {openBarDutyCount}
@@ -556,6 +593,9 @@
                   ? inv.totalAmount
                   : calculateInvoiceTotal(inv.lines || []);
               const barStatus = inv.barDutyStatus || "open";
+              const effectiveDueDate = inv.dueDate || addOneMonthStr(inv.issueDate || todayStr);
+              const isOverdue =
+                inv.status !== "betaald" && Boolean(effectiveDueDate && effectiveDueDate < todayStr);
               return (
                 <div
                   key={inv.id}
@@ -589,7 +629,23 @@
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Datum: {formatDisplayDate(inv.issueDate || todayStr)} • Totaal:{" "}
+                        Datum: {formatDisplayDate(inv.issueDate || todayStr)}
+                        {effectiveDueDate && (
+                          <>
+                            {" "}•{" "}
+                            <span
+                              className={
+                                isOverdue
+                                  ? "font-semibold text-rose-600 dark:text-rose-400"
+                                  : undefined
+                              }
+                            >
+                              Vervalt: {formatDisplayDate(effectiveDueDate)}
+                              {isOverdue ? " (verlopen)" : ""}
+                            </span>
+                          </>
+                        )}{" "}
+                        • Totaal:{" "}
                         <strong className="text-slate-900 dark:text-slate-100">
                           {formatEuro(total)}
                         </strong>
@@ -789,7 +845,7 @@
                   </div>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                       Factuurdatum
@@ -797,7 +853,30 @@
                     <input
                       type="date"
                       value={draft.issueDate || todayStr}
-                      onChange={(e) => setDraft({ ...draft, issueDate: e.target.value })}
+                      onChange={(e) => {
+                        const nextIssueDate = e.target.value;
+                        const prevDefaultDue = addOneMonthStr(draft.issueDate || todayStr);
+                        const shouldAutoUpdateDue =
+                          !draft.dueDate || draft.dueDate === prevDefaultDue;
+                        setDraft({
+                          ...draft,
+                          issueDate: nextIssueDate,
+                          dueDate: shouldAutoUpdateDue
+                            ? addOneMonthStr(nextIssueDate)
+                            : draft.dueDate
+                        });
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Verloopdatum
+                    </label>
+                    <input
+                      type="date"
+                      value={draft.dueDate || addOneMonthStr(draft.issueDate || todayStr)}
+                      onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })}
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                     />
                   </div>
