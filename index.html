@@ -222,7 +222,8 @@
     } = window.FocusFlowDatesMarkdown;
 
     const LOCAL_STORAGE_KEY = "focusflow_tasks_v3";
-    const LOCAL_STORAGE_SYNC_KEY = "focusflow_tasks_synced_at";
+    const LOCAL_STORAGE_PENDING_SYNC_KEY = "focusflow_pending_sync_v1";
+    const LEGACY_LOCAL_STORAGE_SYNC_KEY = "focusflow_tasks_synced_at";
     const THEME_STORAGE_KEY = "focusflow_theme_v1";
     const FEEDBACK_STORAGE_KEY = "focusflow_feedback_v1";
     const INVOICES_STORAGE_KEY = "focusflow_invoices_v1";
@@ -310,6 +311,64 @@
       try {
         localStorage.setItem(key, JSON.stringify(value));
       } catch {}
+    }
+
+    function readPendingSync() {
+      const raw = readJsonStorage(LOCAL_STORAGE_PENDING_SYNC_KEY, null);
+      if (!raw || typeof raw !== "object") return null;
+      return {
+        uid: typeof raw.uid === "string" ? raw.uid : null,
+        tasks: Boolean(raw.tasks),
+        feedback: Boolean(raw.feedback),
+        invoices: Boolean(raw.invoices),
+        invoiceDefaults: Boolean(raw.invoiceDefaults),
+        updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null
+      };
+    }
+
+    function markPendingSync(uid, fields) {
+      if (!uid) return;
+      const current = readPendingSync();
+      const base =
+        current && current.uid === uid
+          ? current
+          : {
+              uid,
+              tasks: false,
+              feedback: false,
+              invoices: false,
+              invoiceDefaults: false,
+              updatedAt: null
+            };
+      writeJsonStorage(LOCAL_STORAGE_PENDING_SYNC_KEY, {
+        ...base,
+        ...fields,
+        uid,
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    function clearPendingSync(uid, clearedFields = null) {
+      const current = readPendingSync();
+      if (!current || (uid && current.uid !== uid)) return;
+      if (!Array.isArray(clearedFields)) {
+        try {
+          localStorage.removeItem(LOCAL_STORAGE_PENDING_SYNC_KEY);
+        } catch {}
+        return;
+      }
+      const next = { ...current };
+      for (const key of clearedFields) {
+        next[key] = false;
+      }
+      const hasAny = next.tasks || next.feedback || next.invoices || next.invoiceDefaults;
+      if (!hasAny) {
+        try {
+          localStorage.removeItem(LOCAL_STORAGE_PENDING_SYNC_KEY);
+        } catch {}
+      } else {
+        writeJsonStorage(LOCAL_STORAGE_PENDING_SYNC_KEY, next);
+      }
     }
 
     function cloneValue(value) {
@@ -469,11 +528,29 @@
       const [syncStatus, setSyncStatus] = useState("Lokaal");
       const [isSyncing, setIsSyncing] = useState(false);
       const [syncError, setSyncError] = useState("");
-      const skipNextCloudWriteRef = useRef(false);
-      const skipNextCloudFeedbackRef = useRef(false);
-      const skipNextCloudInvoicesRef = useRef(false);
       const tasksRef = useRef(tasks);
+      const feedbackItemsRef = useRef(feedbackItems);
+      const invoicesRef = useRef(invoices);
+      const invoiceDefaultsRef = useRef(invoiceDefaults);
+      const userRef = useRef(user);
+      const fieldWriteSeqRef = useRef({
+        tasks: 0,
+        feedback: 0,
+        invoices: 0,
+        invoiceDefaults: 0
+      });
+      const inFlightWritesRef = useRef(0);
+      const flushedPendingUidRef = useRef(null);
       useEffect(() => { tasksRef.current = tasks; }, [tasks]);
+      useEffect(() => { feedbackItemsRef.current = feedbackItems; }, [feedbackItems]);
+      useEffect(() => { invoicesRef.current = invoices; }, [invoices]);
+      useEffect(() => { invoiceDefaultsRef.current = invoiceDefaults; }, [invoiceDefaults]);
+      useEffect(() => { userRef.current = user; }, [user]);
+      useEffect(() => {
+        try {
+          localStorage.removeItem(LEGACY_LOCAL_STORAGE_SYNC_KEY);
+        } catch {}
+      }, []);
       const fileInputRef = useRef(null);
       const menuRef = useRef(null);
       const editFormRef = useRef(null);
@@ -656,9 +733,6 @@
 
       useEffect(() => {
         writeJsonStorage(LOCAL_STORAGE_KEY, tasks);
-        try {
-          localStorage.setItem(LOCAL_STORAGE_SYNC_KEY, new Date().toISOString());
-        } catch {}
       }, [tasks]);
 
       useEffect(() => {
@@ -858,9 +932,11 @@
 
         const unsub = onAuthStateChanged(auth, async (currentUser) => {
           if (currentUser) {
+            userRef.current = currentUser;
             setUser(currentUser);
             setSyncError("");
           } else {
+            userRef.current = null;
             setUser(null);
             try {
               setSyncStatus("Verbinden...");
@@ -878,6 +954,7 @@
         if (!fbReady || !window.FocusFlowFirebase || !user) return;
         const { db, doc, onSnapshot } = window.FocusFlowFirebase;
 
+        flushedPendingUidRef.current = null;
         setSyncStatus("Synchroniseren...");
         const userDocRef = doc(db, "focusflow_users", user.uid);
 
@@ -885,37 +962,59 @@
           userDocRef,
           (snap) => {
             setSyncError("");
+            const pending = readPendingSync();
+            const hasPendingForUser = Boolean(pending && pending.uid === user.uid);
+            const hasPendingTasks = hasPendingForUser && pending.tasks;
+            const hasPendingFeedback = hasPendingForUser && pending.feedback;
+            const hasPendingInvoices = hasPendingForUser && pending.invoices;
+            const hasPendingDefaults = hasPendingForUser && pending.invoiceDefaults;
+
             if (snap.exists()) {
               const data = snap.data();
-              const localSyncedAt = localStorage.getItem(LOCAL_STORAGE_SYNC_KEY);
-              const cloudUpdatedAt = data.updatedAt;
-              const isCloudNewer =
-                !localSyncedAt ||
-                !cloudUpdatedAt ||
-                new Date(cloudUpdatedAt) > new Date(localSyncedAt);
 
-              if (Array.isArray(data.tasks) && isCloudNewer) {
-                skipNextCloudWriteRef.current = true;
-                setTasks(data.tasks.map(normalizeTask));
+              if (Array.isArray(data.tasks) && !hasPendingTasks) {
+                const normalizedTasks = data.tasks.map(normalizeTask);
+                tasksRef.current = normalizedTasks;
+                setTasks(normalizedTasks);
               }
-              if (Array.isArray(data.invoices)) {
-                skipNextCloudInvoicesRef.current = true;
+              if (Array.isArray(data.invoices) && !hasPendingInvoices) {
+                invoicesRef.current = data.invoices;
                 setInvoices(data.invoices);
               }
-              if (data.invoiceDefaults && typeof data.invoiceDefaults === "object") {
-                skipNextCloudInvoicesRef.current = true;
-                setInvoiceDefaults(
-                  invoiceModule.normalizeInvoiceDefaults
-                    ? invoiceModule.normalizeInvoiceDefaults(data.invoiceDefaults)
-                    : data.invoiceDefaults
-                );
+              if (
+                data.invoiceDefaults &&
+                typeof data.invoiceDefaults === "object" &&
+                !hasPendingDefaults
+              ) {
+                const normalizedDefaults = invoiceModule.normalizeInvoiceDefaults
+                  ? invoiceModule.normalizeInvoiceDefaults(data.invoiceDefaults)
+                  : data.invoiceDefaults;
+                invoiceDefaultsRef.current = normalizedDefaults;
+                setInvoiceDefaults(normalizedDefaults);
               }
-              if (Array.isArray(data.feedback)) {
-                skipNextCloudFeedbackRef.current = true;
+              if (Array.isArray(data.feedback) && !hasPendingFeedback) {
+                feedbackItemsRef.current = data.feedback;
                 setFeedbackItems(data.feedback);
               }
-              setSyncStatus(user.isAnonymous ? "Cloud (anoniem)" : "Cloud");
-            } else {
+            }
+
+            if (
+              hasPendingForUser &&
+              inFlightWritesRef.current === 0 &&
+              flushedPendingUidRef.current !== user.uid
+            ) {
+              flushedPendingUidRef.current = user.uid;
+              saveTasksToCloud(
+                tasksRef.current,
+                hasPendingFeedback ? feedbackItemsRef.current : null,
+                hasPendingInvoices ? invoicesRef.current : null,
+                hasPendingDefaults ? invoiceDefaultsRef.current : null,
+                { userOverride: user }
+              );
+              return;
+            }
+
+            if (inFlightWritesRef.current === 0) {
               setSyncStatus(user.isAnonymous ? "Cloud (anoniem)" : "Cloud");
             }
           },
@@ -933,17 +1032,44 @@
         nextTasks,
         nextFeedback = null,
         nextInvoices = null,
-        nextInvoiceDefaults = null
+        nextInvoiceDefaults = null,
+        options = {}
       ) {
-        if (!fbReady || !window.FocusFlowFirebase || !user) return;
+        const activeUser = options.userOverride || userRef.current;
+        if (!fbReady || !window.FocusFlowFirebase || !activeUser) return;
         const { db, doc, setDoc } = window.FocusFlowFirebase;
+        const targetUid = activeUser.uid;
+
+        const syncedFields = ["tasks"];
+        const pendingPatch = { tasks: true };
+        if (Array.isArray(nextFeedback)) {
+          syncedFields.push("feedback");
+          pendingPatch.feedback = true;
+        }
+        if (Array.isArray(nextInvoices)) {
+          syncedFields.push("invoices");
+          pendingPatch.invoices = true;
+        }
+        if (nextInvoiceDefaults && typeof nextInvoiceDefaults === "object") {
+          syncedFields.push("invoiceDefaults");
+          pendingPatch.invoiceDefaults = true;
+        }
+
+        markPendingSync(targetUid, pendingPatch);
+        const myFieldSeqs = {};
+        for (const field of syncedFields) {
+          fieldWriteSeqRef.current[field] = (fieldWriteSeqRef.current[field] || 0) + 1;
+          myFieldSeqs[field] = fieldWriteSeqRef.current[field];
+        }
+        inFlightWritesRef.current += 1;
+
         try {
           setSyncStatus("Opslaan...");
-          const userDocRef = doc(db, "focusflow_users", user.uid);
+          const userDocRef = doc(db, "focusflow_users", targetUid);
           const payload = {
             tasks: nextTasks,
             updatedAt: new Date().toISOString(),
-            ownerEmail: user.email || null
+            ownerEmail: activeUser.email || null
           };
           if (Array.isArray(nextFeedback)) payload.feedback = nextFeedback;
           if (Array.isArray(nextInvoices)) payload.invoices = nextInvoices;
@@ -951,12 +1077,24 @@
             payload.invoiceDefaults = nextInvoiceDefaults;
           }
           await setDoc(userDocRef, payload, { merge: true });
-          setSyncStatus(user.isAnonymous ? "Cloud (anoniem)" : "Cloud");
-          setSyncError("");
+          const fieldsToClear = syncedFields.filter(
+            (field) => fieldWriteSeqRef.current[field] === myFieldSeqs[field]
+          );
+          if (fieldsToClear.length > 0) {
+            clearPendingSync(targetUid, fieldsToClear);
+          }
+          if (userRef.current && userRef.current.uid === targetUid) {
+            setSyncStatus(activeUser.isAnonymous ? "Cloud (anoniem)" : "Cloud");
+            setSyncError("");
+          }
         } catch (err) {
           console.error("Opslaan mislukt:", err);
-          setSyncStatus("Fout bij opslaan");
-          setSyncError(err.message || "Kon niet opslaan in Firestore.");
+          if (userRef.current && userRef.current.uid === targetUid) {
+            setSyncStatus("Fout bij opslaan");
+            setSyncError(err.message || "Kon niet opslaan in Firestore.");
+          }
+        } finally {
+          inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
         }
       }
 
@@ -964,7 +1102,12 @@
         if (!fbReady || !window.FocusFlowFirebase || !user || isSyncing) return;
         setIsSyncing(true);
         try {
-          await saveTasksToCloud(tasks, feedbackItems, invoices, invoiceDefaults);
+          await saveTasksToCloud(
+            tasksRef.current,
+            feedbackItemsRef.current,
+            invoicesRef.current,
+            invoiceDefaultsRef.current
+          );
         } finally {
           setIsSyncing(false);
         }
@@ -973,12 +1116,9 @@
       function updateInvoicesState(updater, nextDefaultsOverride = null) {
         setInvoices((prev) => {
           const next = typeof updater === "function" ? updater(prev) : updater;
+          invoicesRef.current = next;
           writeJsonStorage(INVOICES_STORAGE_KEY, next);
-          if (skipNextCloudInvoicesRef.current) {
-            skipNextCloudInvoicesRef.current = false;
-          } else {
-            saveTasksToCloud(tasksRef.current, null, next, nextDefaultsOverride);
-          }
+          saveTasksToCloud(tasksRef.current, null, next, nextDefaultsOverride);
           return next;
         });
       }
@@ -1016,21 +1156,19 @@
       }
 
       function handleSaveInvoiceDefaults(nextDefaults) {
+        invoiceDefaultsRef.current = nextDefaults;
         setInvoiceDefaults(nextDefaults);
         writeJsonStorage(INVOICE_DEFAULTS_STORAGE_KEY, nextDefaults);
-        saveTasksToCloud(tasksRef.current, null, invoices, nextDefaults);
+        saveTasksToCloud(tasksRef.current, null, invoicesRef.current, nextDefaults);
         showToast("Standaardinstellingen voor facturen opgeslagen");
       }
 
       function updateFeedbackState(updater) {
         setFeedbackItems((prev) => {
           const next = typeof updater === "function" ? updater(prev) : updater;
+          feedbackItemsRef.current = next;
           writeJsonStorage(FEEDBACK_STORAGE_KEY, next);
-          if (skipNextCloudFeedbackRef.current) {
-            skipNextCloudFeedbackRef.current = false;
-          } else {
-            saveTasksToCloud(tasksRef.current, next);
-          }
+          saveTasksToCloud(tasksRef.current, next);
           return next;
         });
       }
@@ -1189,21 +1327,17 @@
         setTasks((prev) => {
           const snapshot = cloneValue(prev);
           const next = typeof updater === "function" ? updater(prev) : updater;
-          try {
-            writeJsonStorage(LOCAL_STORAGE_KEY, next);
-            localStorage.setItem(LOCAL_STORAGE_SYNC_KEY, new Date().toISOString());
-          } catch {}
+          tasksRef.current = next;
+          writeJsonStorage(LOCAL_STORAGE_KEY, next);
           setUndoStack((stack) => [...stack.slice(-19), { tasks: snapshot, label: actionLabel }]);
-          if (skipNextCloudWriteRef.current) {
-            skipNextCloudWriteRef.current = false;
-          } else {
-            saveTasksToCloud(next);
-          }
+          saveTasksToCloud(next);
           return next;
         });
       }
 
       function applyDirectTasksState(nextTasks) {
+        tasksRef.current = nextTasks;
+        writeJsonStorage(LOCAL_STORAGE_KEY, nextTasks);
         setTasks(nextTasks);
         saveTasksToCloud(nextTasks);
       }
@@ -1212,7 +1346,7 @@
         setUndoStack((stack) => {
           if (stack.length === 0) return stack;
           const lastEntry = stack[stack.length - 1];
-          const currentSnapshot = cloneValue(tasks);
+          const currentSnapshot = cloneValue(tasksRef.current);
           applyDirectTasksState(lastEntry.tasks);
           setToast({
             message: `Ongedaan gemaakt: ${lastEntry.label}`,
