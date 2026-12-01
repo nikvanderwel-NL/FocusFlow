@@ -339,6 +339,18 @@
       setPreviewModalOpen(true);
     }
 
+    function handleInvoiceCardDoubleClick(e, inv) {
+      const el = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+      if (
+        el &&
+        el.closest("button, a, input, select, textarea, label")
+      ) {
+        return;
+      }
+      window.getSelection?.()?.removeAllRanges?.();
+      openPreviewModal(inv);
+    }
+
     function openDefaultsModal() {
       setDefaultsDraft(normalizeInvoiceDefaults(normalizedDefaults));
       setDefaultsModalOpen(true);
@@ -611,6 +623,7 @@
               return (
                 <div
                   key={inv.id}
+                  onDoubleClick={(e) => handleInvoiceCardDoubleClick(e, inv)}
                   className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">

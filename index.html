@@ -1915,6 +1915,18 @@
           ? user.displayName || user.email || "Google-account"
           : "Niet ingelogd met Google";
 
+      function handleTaskCardDoubleClick(e, task) {
+        const el = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+        if (
+          el &&
+          el.closest("button, a, input, select, textarea, label, .ff-notes-editor")
+        ) {
+          return;
+        }
+        window.getSelection?.()?.removeAllRanges?.();
+        setEditingTask(cloneValue(task));
+      }
+
       function renderTaskCard(task, options = {}) {
         const { showScheduleActions = false, isCompletedEntry = false } = options;
         const hasRecurrence = task.recurrence && task.recurrence.type !== "none";
@@ -1934,6 +1946,7 @@
               setDraggedTaskId(null);
               setDragOverTarget(null);
             }}
+            onDoubleClick={(e) => handleTaskCardDoubleClick(e, task)}
             className={`group rounded-xl border p-3.5 transition ${
               isDone
                 ? "border-slate-200/80 bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/50"
@@ -2164,6 +2177,7 @@
         return (
           <div
             key={`${sectionTag}-${task.id}`}
+            onDoubleClick={(e) => handleTaskCardDoubleClick(e, task)}
             className={`rounded-xl border p-3.5 transition ${
               isDone
                 ? "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20"
