@@ -204,7 +204,8 @@
       CalendarIcon,
       ListIcon,
       SearchIcon,
-      RepeatIcon
+      RepeatIcon,
+      ResetDefaultIcon
     } = window.FocusFlowUI;
 
     const {
@@ -231,6 +232,7 @@
     const INVOICE_DEFAULTS_STORAGE_KEY = "focusflow_invoice_defaults_v1";
     const BACKLOG_SORT_STORAGE_KEY = "focusflow_backlog_sort_v1";
     const ALL_TASKS_SORT_STORAGE_KEY = "focusflow_all_tasks_sort_v1";
+    const NEW_TASK_DRAFT_STORAGE_KEY = "focusflow_new_task_draft_v1";
 
     const BACKLOG_SORT_OPTIONS = [
       { id: "newest", label: "Nieuwste eerst" },
@@ -386,6 +388,60 @@
       };
     }
 
+    function normalizeNewTaskDraft(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      const title = typeof raw.title === "string" ? raw.title : "";
+      const notes = typeof raw.notes === "string" ? raw.notes : "";
+      const project = ["werk", "verburch", "persoonlijk"].includes(raw.project)
+        ? raw.project
+        : "werk";
+      const date = typeof raw.date === "string" ? raw.date : "";
+      const daily = Boolean(raw.daily);
+      const recType = [
+        "none",
+        "daily",
+        "weekdays",
+        "weekly",
+        "biweekly",
+        "monthly",
+        "custom"
+      ].includes(raw.recType)
+        ? raw.recType
+        : "none";
+      const recInterval = Math.max(1, Number(raw.recInterval) || 1);
+      const recUnit = ["days", "weeks", "months"].includes(raw.recUnit) ? raw.recUnit : "days";
+      const recMode = ["from_completion", "from_due"].includes(raw.recMode)
+        ? raw.recMode
+        : "from_completion";
+      const dateTouched = Boolean(raw.dateTouched);
+      const dailyTouched = Boolean(raw.dailyTouched);
+      const projectTouched = Boolean(raw.projectTouched);
+      const recTouched = Boolean(raw.recTouched) && recType !== "none";
+      const hasContent =
+        title.trim().length > 0 ||
+        notes.trim().length > 0 ||
+        recTouched ||
+        dateTouched ||
+        dailyTouched ||
+        projectTouched;
+      if (!hasContent) return null;
+      return {
+        title,
+        notes,
+        project,
+        date,
+        daily,
+        recType,
+        recInterval,
+        recUnit,
+        recMode,
+        dateTouched,
+        dailyTouched,
+        projectTouched,
+        recTouched
+      };
+    }
+
     const INITIAL_TASKS = [
       {
         id: "t-1",
@@ -516,6 +572,21 @@
       const [newTaskRecUnit, setNewTaskRecUnit] = useState("days");
       const [newTaskRecMode, setNewTaskRecMode] = useState("from_completion");
       const [showNewTaskOptions, setShowNewTaskOptions] = useState(false);
+      const [savedNewTaskDraft, setSavedNewTaskDraft] = useState(() =>
+        normalizeNewTaskDraft(readJsonStorage(NEW_TASK_DRAFT_STORAGE_KEY, null))
+      );
+      const [newTaskOpenContext, setNewTaskOpenContext] = useState(() => ({
+        date: toDateStr(),
+        daily: false,
+        project: "werk"
+      }));
+      const [newTaskFieldTouched, setNewTaskFieldTouched] = useState({
+        date: false,
+        daily: false,
+        project: false,
+        rec: false
+      });
+      const [isRestoredDraftActive, setIsRestoredDraftActive] = useState(false);
 
       const [editingTask, setEditingTask] = useState(null);
       const [expandedHistoryIds, setExpandedHistoryIds] = useState({});
@@ -558,6 +629,20 @@
       const feedbackInputRef = useRef(null);
       const newTaskTitleRef = useRef(null);
       const handleAddTaskFromModalRef = useRef(null);
+      const resetNewTaskModalRef = useRef(null);
+      const newTaskDraftSnapshotRef = useRef(null);
+      newTaskDraftSnapshotRef.current = {
+        title: newTaskTitle,
+        notes: newTaskNotes,
+        project: newTaskProject,
+        date: newTaskDate,
+        daily: newTaskDaily,
+        recType: newTaskRecType,
+        recInterval: newTaskRecInterval,
+        recUnit: newTaskRecUnit,
+        recMode: newTaskRecMode,
+        touched: newTaskFieldTouched
+      };
 
       const todayStr = useMemo(() => toDateStr(), []);
       const accent = useMemo(() => getAccentClasses(activeProject), [activeProject]);
@@ -584,9 +669,44 @@
         setEditingTask(null);
       }, []);
 
-      const closeNewTaskModalWithoutSave = useCallback(() => {
-        setNewTaskModalOpen(false);
+      const clearSavedNewTaskDraft = useCallback(() => {
+        setSavedNewTaskDraft(null);
+        try {
+          localStorage.removeItem(NEW_TASK_DRAFT_STORAGE_KEY);
+        } catch {}
       }, []);
+
+      const closeNewTaskModalWithoutSave = useCallback(() => {
+        const snap = newTaskDraftSnapshotRef.current;
+        if (snap) {
+          const hasText =
+            snap.title.trim().length > 0 || snap.notes.trim().length > 0;
+          const effectiveRecTouched =
+            snap.recType !== "none" && (snap.touched.rec || hasText);
+          const candidate = normalizeNewTaskDraft({
+            title: snap.title,
+            notes: snap.notes,
+            project: snap.project,
+            date: snap.date,
+            daily: snap.daily,
+            recType: effectiveRecTouched ? snap.recType : "none",
+            recInterval: snap.recInterval,
+            recUnit: snap.recUnit,
+            recMode: snap.recMode,
+            dateTouched: snap.touched.date,
+            dailyTouched: snap.touched.daily,
+            projectTouched: snap.touched.project,
+            recTouched: effectiveRecTouched
+          });
+          if (candidate) {
+            setSavedNewTaskDraft(candidate);
+            writeJsonStorage(NEW_TASK_DRAFT_STORAGE_KEY, candidate);
+          } else {
+            clearSavedNewTaskDraft();
+          }
+        }
+        setNewTaskModalOpen(false);
+      }, [clearSavedNewTaskDraft]);
 
       useEffect(() => {
         const hasOpenModal =
@@ -626,17 +746,30 @@
       ]);
 
       useEffect(() => {
+        if (!newTaskModalOpen) return;
         function handleNewTaskShortcut(e) {
-          if (!newTaskModalOpen) return;
-          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          if (
+            (e.ctrlKey || e.metaKey) &&
+            e.shiftKey &&
+            !e.altKey &&
+            e.key === "Backspace"
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof resetNewTaskModalRef.current === "function") {
+              resetNewTaskModalRef.current();
+            }
+            return;
+          }
+          if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "Enter") {
             e.preventDefault();
             if (typeof handleAddTaskFromModalRef.current === "function") {
               handleAddTaskFromModalRef.current(Boolean(e.shiftKey));
             }
           }
         }
-        window.addEventListener("keydown", handleNewTaskShortcut);
-        return () => window.removeEventListener("keydown", handleNewTaskShortcut);
+        window.addEventListener("keydown", handleNewTaskShortcut, true);
+        return () => window.removeEventListener("keydown", handleNewTaskShortcut, true);
       }, [newTaskModalOpen]);
 
       useEffect(() => {
@@ -680,7 +813,8 @@
         feedbackListModalOpen,
         viewMode,
         selectedDate,
-        activeProject
+        activeProject,
+        savedNewTaskDraft
       ]);
 
       useEffect(() => {
@@ -1392,17 +1526,82 @@
       }
 
       function openNewTaskModal({ date = toDateStr(), daily = false } = {}) {
+        const context = {
+          date: date || "",
+          daily: Boolean(daily),
+          project: activeProject === "all" ? "werk" : activeProject
+        };
+        setNewTaskOpenContext(context);
+
+        if (savedNewTaskDraft) {
+          setNewTaskTitle(savedNewTaskDraft.title);
+          setNewTaskNotes(savedNewTaskDraft.notes);
+          setNewTaskProject(
+            savedNewTaskDraft.projectTouched ? savedNewTaskDraft.project : context.project
+          );
+          setNewTaskDate(savedNewTaskDraft.dateTouched ? savedNewTaskDraft.date : context.date);
+          setNewTaskDaily(
+            savedNewTaskDraft.dailyTouched ? savedNewTaskDraft.daily : context.daily
+          );
+          setNewTaskRecType(savedNewTaskDraft.recType);
+          setNewTaskRecInterval(savedNewTaskDraft.recInterval);
+          setNewTaskRecUnit(savedNewTaskDraft.recUnit);
+          setNewTaskRecMode(savedNewTaskDraft.recMode);
+          setShowNewTaskOptions(savedNewTaskDraft.recType !== "none");
+          setNewTaskFieldTouched({
+            date: savedNewTaskDraft.dateTouched,
+            daily: savedNewTaskDraft.dailyTouched,
+            project: savedNewTaskDraft.projectTouched,
+            rec: savedNewTaskDraft.recTouched
+          });
+          setIsRestoredDraftActive(true);
+        } else {
+          setNewTaskTitle("");
+          setNewTaskNotes("");
+          setNewTaskProject(context.project);
+          setNewTaskDate(context.date);
+          setNewTaskDaily(context.daily);
+          setNewTaskRecType("none");
+          setNewTaskRecInterval(1);
+          setNewTaskRecUnit("days");
+          setNewTaskRecMode("from_completion");
+          setShowNewTaskOptions(false);
+          setNewTaskFieldTouched({
+            date: false,
+            daily: false,
+            project: false,
+            rec: false
+          });
+          setIsRestoredDraftActive(false);
+        }
+
+        setNewTaskModalOpen(true);
+      }
+
+      function resetNewTaskDraftToDefault() {
+        clearSavedNewTaskDraft();
+        const fallbackProject = activeProject === "all" ? newTaskOpenContext.project : activeProject;
         setNewTaskTitle("");
         setNewTaskNotes("");
-        setNewTaskProject(activeProject === "all" ? "werk" : activeProject);
-        setNewTaskDate(date || "");
-        setNewTaskDaily(Boolean(daily));
+        setNewTaskProject(fallbackProject);
+        setNewTaskDate(newTaskOpenContext.date);
+        setNewTaskDaily(newTaskOpenContext.daily);
         setNewTaskRecType("none");
         setNewTaskRecInterval(1);
         setNewTaskRecUnit("days");
         setNewTaskRecMode("from_completion");
         setShowNewTaskOptions(false);
-        setNewTaskModalOpen(true);
+        setNewTaskFieldTouched({
+          date: false,
+          daily: false,
+          project: false,
+          rec: false
+        });
+        setIsRestoredDraftActive(false);
+        showToast("Concept leeggemaakt");
+        setTimeout(() => {
+          newTaskTitleRef.current?.focus();
+        }, 0);
       }
 
       function handleAddTaskFromModal(keepOpen = false) {
@@ -1433,6 +1632,14 @@
         };
 
         commitTasksChange((prev) => [created, ...prev], `Taak "${trimmed}" toevoegen`);
+        clearSavedNewTaskDraft();
+        setIsRestoredDraftActive(false);
+        setNewTaskFieldTouched({
+          date: false,
+          daily: false,
+          project: false,
+          rec: false
+        });
         setNewTaskTitle("");
         setNewTaskNotes("");
         if (!keepOpen) {
@@ -1451,6 +1658,7 @@
       }
 
       handleAddTaskFromModalRef.current = handleAddTaskFromModal;
+      resetNewTaskModalRef.current = resetNewTaskDraftToDefault;
 
       function handleToggleComplete(taskId) {
         const target = tasks.find((t) => t.id === taskId);
@@ -3428,21 +3636,40 @@
                 >
                   <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-6 py-4 dark:border-slate-800">
                     <div>
-                      <h3 className="text-base font-bold">Nieuwe taak</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-bold">Nieuwe taak</h3>
+                        {isRestoredDraftActive && (
+                          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                            Concept
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         {newTaskDate
                           ? `Gepland op ${formatDutchDate(newTaskDate, todayStr)}`
                           : "Wordt toegevoegd aan de backlog"}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={closeNewTaskModalWithoutSave}
-                      aria-label="Sluiten"
-                      className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      ✕
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={resetNewTaskDraftToDefault}
+                        title="Concept leegmaken / standaardwaarden herstellen (Ctrl+Shift+Backspace)"
+                        aria-label="Concept leegmaken en standaardwaarden herstellen"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      >
+                        <ResetDefaultIcon className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeNewTaskModalWithoutSave}
+                        aria-label="Sluiten"
+                        title="Sluiten (Esc)"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      >
+                        ✕
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-4 overflow-y-auto px-6 py-4">
@@ -3473,7 +3700,10 @@
                           </label>
                           <select
                             value={newTaskProject}
-                            onChange={(e) => setNewTaskProject(e.target.value)}
+                            onChange={(e) => {
+                              setNewTaskProject(e.target.value);
+                              setNewTaskFieldTouched((prev) => ({ ...prev, project: true }));
+                            }}
                             aria-label="Project voor nieuwe taak"
                             className={`w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none ${accent.focusRing} dark:border-slate-700 dark:bg-slate-950`}
                           >
@@ -3494,13 +3724,19 @@
                           <input
                             type="date"
                             value={newTaskDate || ""}
-                            onChange={(e) => setNewTaskDate(e.target.value)}
+                            onChange={(e) => {
+                              setNewTaskDate(e.target.value);
+                              setNewTaskFieldTouched((prev) => ({ ...prev, date: true }));
+                            }}
                             className={`flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none ${accent.focusRing} dark:border-slate-700 dark:bg-slate-950`}
                           />
                           {newTaskDate && (
                             <button
                               type="button"
-                              onClick={() => setNewTaskDate("")}
+                              onClick={() => {
+                                setNewTaskDate("");
+                                setNewTaskFieldTouched((prev) => ({ ...prev, date: true }));
+                              }}
                               className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                             >
                               Backlog
@@ -3528,7 +3764,10 @@
                         <input
                           type="checkbox"
                           checked={newTaskDaily}
-                          onChange={(e) => setNewTaskDaily(e.target.checked)}
+                          onChange={(e) => {
+                            setNewTaskDaily(e.target.checked);
+                            setNewTaskFieldTouched((prev) => ({ ...prev, daily: true }));
+                          }}
                           className="rounded border-slate-300"
                         />
                         <span>Meenemen in Daily</span>
@@ -3551,7 +3790,14 @@
                           </label>
                           <select
                             value={newTaskRecType}
-                            onChange={(e) => setNewTaskRecType(e.target.value)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewTaskRecType(val);
+                              setNewTaskFieldTouched((prev) => ({
+                                ...prev,
+                                rec: val !== "none"
+                              }));
+                            }}
                             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
                           >
                             <option value="none">Niet herhalend</option>
@@ -3576,7 +3822,10 @@
                                     type="number"
                                     min="1"
                                     value={newTaskRecInterval}
-                                    onChange={(e) => setNewTaskRecInterval(e.target.value)}
+                                    onChange={(e) => {
+                                      setNewTaskRecInterval(e.target.value);
+                                      setNewTaskFieldTouched((prev) => ({ ...prev, rec: true }));
+                                    }}
                                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
                                   />
                                 </div>
@@ -3586,7 +3835,10 @@
                                   </label>
                                   <select
                                     value={newTaskRecUnit}
-                                    onChange={(e) => setNewTaskRecUnit(e.target.value)}
+                                    onChange={(e) => {
+                                      setNewTaskRecUnit(e.target.value);
+                                      setNewTaskFieldTouched((prev) => ({ ...prev, rec: true }));
+                                    }}
                                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
                                   >
                                     <option value="days">Dagen</option>
@@ -3603,7 +3855,10 @@
                               </label>
                               <select
                                 value={newTaskRecMode}
-                                onChange={(e) => setNewTaskRecMode(e.target.value)}
+                                onChange={(e) => {
+                                  setNewTaskRecMode(e.target.value);
+                                  setNewTaskFieldTouched((prev) => ({ ...prev, rec: true }));
+                                }}
                                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
                               >
                                 <option value="from_completion">Vanaf afronddatum</option>
@@ -3636,7 +3891,7 @@
                       </button>
                     </div>
                     <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                      Ctrl+Enter • Ctrl+Shift+Enter • Esc
+                      Ctrl+Enter • Ctrl+Shift+Enter • Ctrl+Shift+Backspace • Esc
                     </span>
                   </div>
                 </div>
