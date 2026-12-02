@@ -147,6 +147,7 @@
     import {
       getFirestore,
       doc,
+      getDoc,
       setDoc,
       onSnapshot
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -174,6 +175,7 @@
       signOut,
       onAuthStateChanged,
       doc,
+      getDoc,
       setDoc,
       onSnapshot
     };
@@ -184,6 +186,7 @@
   <script type="text/babel" src="focusflow-ui-icons.js"></script>
   <script type="text/babel" src="focusflow-dates-markdown.js"></script>
   <script type="text/babel" src="focusflow-invoices.js"></script>
+  <script type="text/babel" src="focusflow-ios-sync.js"></script>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
@@ -222,6 +225,16 @@
       hasMarkdownContent,
       DirectMarkdownEditor
     } = window.FocusFlowDatesMarkdown;
+
+    const {
+      normalizeTaskIosSync,
+      useIosSyncController,
+      IosSyncMenuButton,
+      IosSyncNewTaskToggle,
+      IosSyncEditTaskToggle,
+      IosSyncTaskBadge,
+      IosSyncSettingsModal
+    } = window.FocusFlowIosSync;
 
     const LOCAL_STORAGE_KEY = "focusflow_tasks_v3";
     const LOCAL_STORAGE_PENDING_SYNC_KEY = "focusflow_pending_sync_v1";
@@ -379,13 +392,13 @@
     }
 
     function normalizeTask(task) {
-      return {
+      return normalizeTaskIosSync({
         ...task,
         project: task.project || "werk",
         daily: Boolean(task.daily),
         dailyNote: task.dailyNote || "",
         recurrenceBaseDate: task.recurrenceBaseDate || task.targetDate || null
-      };
+      });
     }
 
     function normalizeNewTaskDraft(raw) {
@@ -646,6 +659,16 @@
 
       const todayStr = useMemo(() => toDateStr(), []);
       const accent = useMemo(() => getAccentClasses(activeProject), [activeProject]);
+      const iosSync = useIosSyncController({
+        tasks,
+        setTasks,
+        tasksRef,
+        saveTasksToCloud,
+        fbReady,
+        user,
+        showToast,
+        setEditingTask
+      });
 
       useEffect(() => {
         if (activeProject !== "verburch" && viewMode === "invoices") {
@@ -704,9 +727,10 @@
           } else {
             clearSavedNewTaskDraft();
           }
+          iosSync.onCloseNewTaskWithoutSave(Boolean(candidate));
         }
         setNewTaskModalOpen(false);
-      }, [clearSavedNewTaskDraft]);
+      }, [clearSavedNewTaskDraft, iosSync]);
 
       useEffect(() => {
         const hasOpenModal =
@@ -1532,6 +1556,7 @@
           project: activeProject === "all" ? "werk" : activeProject
         };
         setNewTaskOpenContext(context);
+        iosSync.onOpenNewTask(Boolean(savedNewTaskDraft));
 
         if (savedNewTaskDraft) {
           setNewTaskTitle(savedNewTaskDraft.title);
@@ -1580,6 +1605,7 @@
 
       function resetNewTaskDraftToDefault() {
         clearSavedNewTaskDraft();
+        iosSync.onResetNewTask();
         const fallbackProject = activeProject === "all" ? newTaskOpenContext.project : activeProject;
         setNewTaskTitle("");
         setNewTaskNotes("");
@@ -1616,7 +1642,7 @@
           mode: newTaskRecMode
         };
 
-        const created = {
+        const created = iosSync.decorateCreatedTask({
           id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           title: trimmed,
           project: targetProj,
@@ -1629,7 +1655,7 @@
           recurrenceBaseDate: newTaskDate || null,
           completions: [],
           createdAt: new Date().toISOString()
-        };
+        });
 
         commitTasksChange((prev) => [created, ...prev], `Taak "${trimmed}" toevoegen`);
         clearSavedNewTaskDraft();
@@ -1836,23 +1862,27 @@
           (prev) =>
             prev.map((t) =>
               t.id === editingTask.id
-                ? {
-                    ...t,
-                    title: editingTask.title.trim(),
-                    project: editingTask.project || "werk",
-                    targetDate: editingTask.targetDate || null,
-                    recurrenceBaseDate: editingTask.targetDate || null,
-                    notes: (editingTask.notes || "").trim(),
-                    daily: Boolean(editingTask.daily),
-                    dailyNote: editingTask.dailyNote || "",
-                    status: editingTask.status || "todo",
-                    recurrence: editingTask.recurrence || {
-                      type: "none",
-                      interval: 1,
-                      unit: "days",
-                      mode: "from_completion"
-                    }
-                  }
+                ? iosSync.decorateEditedTask(
+                    t,
+                    {
+                      ...t,
+                      title: editingTask.title.trim(),
+                      project: editingTask.project || "werk",
+                      targetDate: editingTask.targetDate || null,
+                      recurrenceBaseDate: editingTask.targetDate || null,
+                      notes: (editingTask.notes || "").trim(),
+                      daily: Boolean(editingTask.daily),
+                      dailyNote: editingTask.dailyNote || "",
+                      status: editingTask.status || "todo",
+                      recurrence: editingTask.recurrence || {
+                        type: "none",
+                        interval: 1,
+                        unit: "days",
+                        mode: "from_completion"
+                      }
+                    },
+                    editingTask
+                  )
                 : t
             ),
           `Bewerken van "${editingTask.title.trim()}"`
@@ -2290,6 +2320,8 @@
                       <span>Daily</span>
                     </span>
                   )}
+
+                  <IosSyncTaskBadge controller={iosSync} task={task} />
 
                   {hasNotes && (
                     <button
@@ -2759,6 +2791,11 @@
                               {openFeedbackCount} open / {feedbackItems.length}
                             </span>
                           </button>
+
+                          <IosSyncMenuButton
+                            controller={iosSync}
+                            onSelect={() => setMenuOpen(false)}
+                          />
 
                           <button
                             type="button"
@@ -3760,18 +3797,21 @@
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
-                        <input
-                          type="checkbox"
-                          checked={newTaskDaily}
-                          onChange={(e) => {
-                            setNewTaskDaily(e.target.checked);
-                            setNewTaskFieldTouched((prev) => ({ ...prev, daily: true }));
-                          }}
-                          className="rounded border-slate-300"
-                        />
-                        <span>Meenemen in Daily</span>
-                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
+                          <input
+                            type="checkbox"
+                            checked={newTaskDaily}
+                            onChange={(e) => {
+                              setNewTaskDaily(e.target.checked);
+                              setNewTaskFieldTouched((prev) => ({ ...prev, daily: true }));
+                            }}
+                            className="rounded border-slate-300"
+                          />
+                          <span>Meenemen in Daily</span>
+                        </label>
+                        <IosSyncNewTaskToggle controller={iosSync} />
+                      </div>
 
                       <button
                         type="button"
@@ -4362,6 +4402,8 @@
                     />
                   </div>
 
+                  <IosSyncEditTaskToggle task={editingTask} onChange={setEditingTask} />
+
                   <div>
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -4465,6 +4507,8 @@
               </form>
             </div>
           )}
+
+          <IosSyncSettingsModal controller={iosSync} accent={accent} />
 
           {toast && (
             <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900">
