@@ -8,10 +8,12 @@
   - **Gelijkwaardig op Desktop én Mobiel:** Elke feature moet prettig werken met toetsenbord/muis (sneltoetsen, hover-tooltips, dubbelklik) én op mobiel/touch (voldoende klikruimte, geen horizontale overflow, pull-to-refresh en altijd een tikbaar alternatief naast hover/dubbelklik).
   - **Projecten & accentkleuren:** Ondersteuning voor *Alle* (standaard actief bij openen, paars), *Werk* (blauw), *Verburch* (oranje) en *Persoonlijk* (groen).
 
-## 2. Architectuur & Modulaire Structuur (ES-Modules + Vite Build)
-- **Stack & Build (A + B gecombineerd):**
+## 2. Architectuur, Modulaire Structuur & Hosting (Vercel + Vite)
+- **Stack, Build & Hosting op Vercel (A + B gecombineerd):**
+  - FocusFlow wordt gehost en automatisch gedeployed via **Vercel** (gekoppeld aan GitHub `origin/main`) — **niet** via GitHub Pages.
   - Broncode staat volledig in `src/` als nette ES-modules (`import` / `export`) met React 18, Tailwind CSS v3 en het officiële `firebase` npm-pakket (geen runtime `@babel/standalone` of Tailwind Play CDN meer in de browser).
-  - Vite (`vite.config.js` met `root: "src"` en `base: "./"`) compileert de broncode bij `npm.cmd run build` direct naar de repo-root (`./index.html` + `./assets/*`), zodat GitHub Pages (`main` / root) zonder extra serverstap direct de razendsnelle productiebundel serveert.
+  - Vite (`vite.config.js` met `root: "src"` en `base: "./"`) compileert de broncode bij `npm.cmd run build` naar `dist/` én synchroniseert de productiebundel naar `./index.html` + `./assets/*` in de repo-root, zodat Vercel-deployments in elke projectconfiguratie direct de voorgecompileerde bundel serveren.
+  - **Architectuuroverwegingen met Vercel:** Ga bij technische keuzes (zoals webhooks, iOS Shortcuts-koppelingen, beveiligde tokens/environment variables, headers/routing of PWA-functionaliteit) uit van **Vercel** als platform (inclusief de mogelijkheid voor lichte Vercel Serverless Functions onder `api/` wanneer een zuiver client-side oplossing onveilig of omslachtig zou zijn).
 - **Overzicht van modules in `src/`:**
   - `src/index.html` & `src/main.jsx` & `src/styles.css` — Vite HTML-entry, React mount en Tailwind/print-CSS (`#invoice-print-area`).
   - `src/App.jsx` — Centrale state-coördinatie, Firestore-synchronisatie, sneltoetsen, pull-to-refresh, header/menu en de Dagplanning/Backlog split-view.
@@ -25,7 +27,7 @@
   - `src/feedback-modals.jsx` — `FeedbackCreateModal` en `FeedbackListModal` (Open & Vandaag + Archief).
   - `src/ios-sync.jsx` — iOS Herinneringen synchronisatiewachtrij, Firestore-brug (`focusflow_ios_bridges/{bridgeToken}`), deeplinks (`?task=...`) en optionele webhook.
   - `src/invoices.jsx` — Facturenmodule (uitsluitend zichtbaar bij project `verburch`).
-- ** Architectuurregels:**
+- **Architectuurregels:**
   - Bewerk altijd bronbestanden onder `src/` — bewerk **nooit** handmatig de gegenereerde `./index.html` of `./assets/*` in de root; die worden uitsluitend via `npm.cmd run build` bijgewerkt.
   - Gebruik consequente naamgeving voor algemene FocusFlow-onderdelen en vermijd projectspecifieke namen zoals `verburch` in bestandsnamen of algemene helpers.
   - Houd modules afgebakend per domein (richtlijn: onder ~1.200–1.500 regels; splits nieuwe grote domeinen direct af in een eigen module onder `src/`).
