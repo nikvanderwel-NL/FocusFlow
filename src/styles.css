@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Stijl voor inline markdown-elementen binnen het aanpasbare notitieveld */
+.ff-notes-editor h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0.5rem 0 0.25rem;
+}
+.ff-notes-editor h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0.45rem 0 0.2rem;
+}
+.ff-notes-editor h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0.4rem 0 0.2rem;
+}
+.ff-notes-editor p {
+  margin: 0.25rem 0;
+  line-height: 1.5;
+}
+.ff-notes-editor ul {
+  list-style-type: disc;
+  padding-left: 1.35rem;
+  margin: 0.3rem 0;
+}
+.ff-notes-editor ol {
+  list-style-type: decimal;
+  padding-left: 1.35rem;
+  margin: 0.3rem 0;
+}
+.ff-notes-editor li {
+  margin: 0.15rem 0;
+  line-height: 1.45;
+}
+.ff-notes-editor img {
+  display: block;
+  max-width: 100%;
+  max-height: 16rem;
+  width: auto;
+  height: auto;
+  border-radius: 0.75rem;
+  margin: 0.5rem 0;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  object-fit: contain;
+}
+.ff-notes-editor:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: hidden !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  #invoice-print-area,
+  #invoice-print-area * {
+    visibility: visible !important;
+  }
+  #invoice-print-area {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 210mm !important;
+    max-width: 210mm !important;
+    height: 296mm !important;
+    max-height: 296mm !important;
+    margin: 0 !important;
+    padding: 16mm 18mm !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    page-break-after: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
