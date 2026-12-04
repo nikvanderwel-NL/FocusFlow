@@ -1027,18 +1027,19 @@ export default function App() {
   }
 
   function commitTasksChange(updater, actionLabel = "Wijziging") {
-    setTasks((prev) => {
-      const snapshot = cloneValue(prev);
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      tasksRef.current = next;
-      writeJsonStorage(LOCAL_STORAGE_KEY, next);
-      setUndoStack((stack) => [...stack.slice(-19), { tasks: snapshot, label: actionLabel }]);
-      saveTasksToCloud(next);
-      return next;
-    });
+    const prev = tasksRef.current;
+    const snapshot = cloneValue(prev);
+    const rawNext = typeof updater === "function" ? updater(prev) : updater;
+    const next = iosSync.reconcileTasksChange(prev, rawNext);
+    tasksRef.current = next;
+    writeJsonStorage(LOCAL_STORAGE_KEY, next);
+    setTasks(next);
+    setUndoStack((stack) => [...stack.slice(-19), { tasks: snapshot, label: actionLabel }]);
+    saveTasksToCloud(next);
   }
 
-  function applyDirectTasksState(nextTasks) {
+  function applyDirectTasksState(rawNextTasks) {
+    const nextTasks = iosSync.reconcileTasksChange(tasksRef.current, rawNextTasks);
     tasksRef.current = nextTasks;
     writeJsonStorage(LOCAL_STORAGE_KEY, nextTasks);
     setTasks(nextTasks);
