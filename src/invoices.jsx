@@ -33,6 +33,77 @@ function normalizeLineItem(line, idx = 0) {
   };
 }
 
+function formatEditableAmount(num) {
+  const n = Math.round((Number(num) || 0) * 100) / 100;
+  if (n === 0) return "0";
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ",");
+}
+
+function formatEditableQuantity(num) {
+  const n = Math.max(0, Number(num) || 0);
+  return String(n).replace(".", ",");
+}
+
+function parseDecimalInput(rawVal, { allowNegative = true } = {}) {
+  if (rawVal === null || rawVal === undefined) {
+    return { text: "", num: 0 };
+  }
+  let str = String(rawVal).replace(/\s+/g, "").replace(/^(?:EUR|€)/i, "");
+
+  if (/^-?\d{1,3}(\.\d{3})+(,\d*)?$/.test(str)) {
+    str = str.replace(/\./g, "");
+  } else if (/^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(str)) {
+    str = str.replace(/,/g, "").replace(".", ",");
+  }
+
+  const hasMinus = allowNegative && str.startsWith("-");
+  const cleaned = str.replace(/[^0-9.,]/g, "");
+
+  let intPart = "";
+  let decPart = null;
+  for (const ch of cleaned) {
+    if (ch === "." || ch === ",") {
+      if (decPart === null) {
+        decPart = "";
+      }
+    } else if (decPart !== null) {
+      decPart += ch;
+    } else {
+      intPart += ch;
+    }
+  }
+
+  if (!intPart && decPart !== null) {
+    intPart = "0";
+  }
+
+  const sign = hasMinus ? "-" : "";
+  if (!intPart && decPart === null) {
+    return { text: sign, num: 0 };
+  }
+
+  const display =
+    decPart !== null ? `${sign}${intPart},${decPart}` : `${sign}${intPart}`;
+  const normalizedForParse =
+    decPart !== null ? `${sign}${intPart}.${decPart}` : `${sign}${intPart}`;
+  const parsed = Number(normalizedForParse);
+  const num = Number.isFinite(parsed) ? parsed : 0;
+
+  return {
+    text: display,
+    num: allowNegative ? num : Math.max(0, num)
+  };
+}
+
+function toDraftLineItem(line, idx = 0) {
+  const norm = normalizeLineItem(line, idx);
+  return {
+    ...norm,
+    quantityInput: formatEditableQuantity(norm.quantity),
+    totalInput: formatEditableAmount(norm.total)
+  };
+}
+
 function normalizeInvoiceDefaults(raw) {
   const base = raw && typeof raw === "object" ? raw : {};
   const rawLines =
@@ -214,14 +285,19 @@ function buildEmptyDraft(todayStr, defaults, invoices = []) {
   const norm = normalizeInvoiceDefaults(defaults);
   const initialLines =
     norm.presetLines.length > 0
-      ? norm.presetLines.map((l, idx) => ({
-          ...l,
-          id: `inv-line-${Date.now()}-${idx}`
-        }))
+      ? norm.presetLines.map((l, idx) =>
+          toDraftLineItem(
+            {
+              ...l,
+              id: `inv-line-${Date.now()}-${idx}`
+            },
+            idx
+          )
+        )
       : [
-          normalizeLineItem({ subject: "Zaalhuur", quantity: 1, total: 0 }, 0),
-          normalizeLineItem({ subject: "Consumpties", quantity: 1, total: 0 }, 1),
-          normalizeLineItem({ subject: "Vergoeding Bardienst", quantity: 1, total: 0 }, 2)
+          toDraftLineItem({ subject: "Zaalhuur", quantity: 1, total: 0 }, 0),
+          toDraftLineItem({ subject: "Consumpties", quantity: 1, total: 0 }, 1),
+          toDraftLineItem({ subject: "Vergoeding Bardienst", quantity: 1, total: 0 }, 2)
         ];
 
   return {
@@ -325,8 +401,8 @@ function FocusFlowInvoicesSection({
       dueDate: inv.dueDate || addOneMonthStr(inv.issueDate || todayStr),
       lines:
         Array.isArray(inv.lines) && inv.lines.length > 0
-          ? inv.lines.map((l, idx) => normalizeLineItem(l, idx))
-          : [normalizeLineItem({}, 0)],
+          ? inv.lines.map((l, idx) => toDraftLineItem(l, idx))
+          : [toDraftLineItem({}, 0)],
       barDutyStatus: inv.barDutyStatus || "open",
       paymentLink: inv.paymentLink || ""
     });
@@ -368,12 +444,48 @@ function FocusFlowInvoicesSection({
       lines: prev.lines.map((line) => {
         if (line.id !== lineId) return line;
         if (field === "quantity") {
-          return { ...line, quantity: Math.max(0, Number(rawVal) || 0) };
+          const parsed = parseDecimalInput(rawVal, { allowNegative: false });
+          return {
+            ...line,
+            quantity: parsed.num,
+            quantityInput: parsed.text
+          };
         }
         if (field === "total") {
-          return { ...line, total: Number(rawVal) || 0 };
+          const parsed = parseDecimalInput(rawVal, { allowNegative: true });
+          return {
+            ...line,
+            total: parsed.num,
+            totalInput: parsed.text
+          };
         }
         return { ...line, [field]: rawVal };
+      })
+    }));
+  }
+
+  function handleLineBlur(lineId, field) {
+    setDraft((prev) => ({
+      ...prev,
+      lines: prev.lines.map((line) => {
+        if (line.id !== lineId) return line;
+        if (field === "quantity") {
+          const qty = Math.max(0, Number(line.quantity) || 0);
+          return {
+            ...line,
+            quantity: qty,
+            quantityInput: formatEditableQuantity(qty)
+          };
+        }
+        if (field === "total") {
+          const roundedTotal = Math.round((Number(line.total) || 0) * 100) / 100;
+          return {
+            ...line,
+            total: roundedTotal,
+            totalInput: formatEditableAmount(roundedTotal)
+          };
+        }
+        return line;
       })
     }));
   }
@@ -383,7 +495,7 @@ function FocusFlowInvoicesSection({
       ...prev,
       lines: [
         ...prev.lines,
-        normalizeLineItem({ subject: "", quantity: 1, total: 0 }, prev.lines.length)
+        toDraftLineItem({ subject: "", quantity: 1, total: 0 }, prev.lines.length)
       ]
     }));
   }
@@ -400,10 +512,20 @@ function FocusFlowInvoicesSection({
 
   function handleSubmitInvoice(e) {
     e.preventDefault();
-    const totalAmount = calculateInvoiceTotal(draft.lines);
+    const cleanLines = (draft.lines || []).map((l, idx) =>
+      normalizeLineItem(
+        {
+          ...l,
+          total: Math.round((Number(l.total) || 0) * 100) / 100
+        },
+        idx
+      )
+    );
+    const totalAmount = calculateInvoiceTotal(cleanLines);
     const nowIso = new Date().toISOString();
     const record = {
       ...draft,
+      lines: cleanLines,
       id: draft.id || `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       invoiceNumber: (draft.invoiceNumber || "").trim() || getNextInvoiceNumber(invoices, draft.issueDate),
       subject: (draft.subject || "").trim(),
@@ -950,22 +1072,29 @@ function FocusFlowInvoicesSection({
                         className="col-span-6 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                       />
                       <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={line.quantity}
+                        type="text"
+                        inputMode="decimal"
+                        value={line.quantityInput ?? formatEditableQuantity(line.quantity)}
+                        onFocus={(e) => {
+                          if (e.target.value === "0") e.target.select();
+                        }}
                         onChange={(e) => handleLineChange(line.id, "quantity", e.target.value)}
+                        onBlur={() => handleLineBlur(line.id, "quantity")}
                         aria-label="Aantal"
                         placeholder="Aantal"
                         className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                       />
                       <input
-                        type="number"
-                        step="0.01"
-                        value={line.total}
+                        type="text"
+                        inputMode="decimal"
+                        value={line.totalInput ?? formatEditableAmount(line.total)}
+                        onFocus={(e) => {
+                          if (e.target.value === "0") e.target.select();
+                        }}
                         onChange={(e) => handleLineChange(line.id, "total", e.target.value)}
+                        onBlur={() => handleLineBlur(line.id, "total")}
                         aria-label="Bedrag"
-                        placeholder="Bedrag"
+                        placeholder="0,00"
                         className="col-span-3 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950 font-medium"
                       />
                       <button
