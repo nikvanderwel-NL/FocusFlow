@@ -1246,7 +1246,7 @@ function FocusFlowInvoicesSection({
                     {previewInvoice.paymentLink && (
                       <div>
                         <p className="font-normal text-slate-800 mb-1">
-                          Let op! U kunt voor de betaling ook gebruikmaken van de onderstaande link
+                          Let op! U kunt voor de betaling ook gebruik maken van de onderstaande link
                           naar een betaalverzoek
                         </p>
                         <a
