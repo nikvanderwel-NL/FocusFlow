@@ -381,6 +381,43 @@ export function ResetDefaultIcon({ className = "h-4 w-4" }) {
   );
 }
 
+export function ArchiveBoxIcon({ className = "h-4 w-4" }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2" y="3" width="20" height="5" rx="1.5" />
+      <path d="M4 8v11a2 2 0 002 2h12a2 2 0 002-2V8" />
+      <path d="M10 12h4" />
+    </svg>
+  );
+}
+
+export function DragGripIcon({ className = "h-4 w-4" }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <circle cx="9" cy="6" r="1.6" />
+      <circle cx="15" cy="6" r="1.6" />
+      <circle cx="9" cy="12" r="1.6" />
+      <circle cx="15" cy="12" r="1.6" />
+      <circle cx="9" cy="18" r="1.6" />
+      <circle cx="15" cy="18" r="1.6" />
+    </svg>
+  );
+}
+
 export const FocusFlowUI = {
   PROJECTS,
   getAccentClasses,
@@ -401,5 +438,7 @@ export const FocusFlowUI = {
   ListIcon,
   SearchIcon,
   RepeatIcon,
-  ResetDefaultIcon
+  ResetDefaultIcon,
+  ArchiveBoxIcon,
+  DragGripIcon
 };

@@ -74,6 +74,25 @@
 html,
 body {
   overscroll-behavior-y: contain;
+  touch-action: manipulation;
+  overflow-x: hidden;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select,
+  .ff-notes-editor[contenteditable="true"] {
+    font-size: 16px !important;
+  }
 }
 
 @page {

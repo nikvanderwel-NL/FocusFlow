@@ -67,9 +67,15 @@ Voordat je code schrijft, aanpast of oplevert, **moet** je deze regels volgen:
   - Binnen *Taak bewerken* slaat `Ctrl+Enter` (of `Cmd+Enter`) vanuit elk veld direct op en sluit `Escape` het venster zonder wijzigingen op te slaan.
   - `Ctrl+Shift+F` (of `Cmd+Shift+F`) opent overal *Feedback geven*.
   - **Dubbelklik** op een taakkaart opent *Taak bewerken*; dubbelklik op een factuur opent het *Factuurvoorbeeld*.
-- **Taakkaarten & herhaling:**
-  - Actieknoppen rechtsboven gebruiken vaste iconen (zonnetje met actieve staat voor Daily, potloodje voor Bewerken, prullenbakje voor Verwijderen) en blijven rechts gefixeerd terwijl lange titels over meerdere regels doorlopen.
-  - Terugkerende taken tonen een herhaal-icoon met hover/focus-tooltip, behouden hun vaste cadans via `recurrenceBaseDate`, en tonen op een afgeronde dag doorhaling + volgende datum.
+- **Taakkaarten, Daily, links & volgorde:**
+  - Actieknoppen rechtsboven gebruiken vaste iconen (zonnetje met actieve staat voor Daily, potloodje zonder tekst voor Bewerken — ook in de Daily-weergave — en prullenbakje voor Verwijderen) en blijven rechts gefixeerd terwijl lange titels over meerdere regels doorlopen. Verplaatsen naar de backlog op een taakkaart gebruikt een archief-icoon zonder tekst.
+  - Losse URL's (`https://`, `http://`, `www.`, `mailto:`) én Markdown-links (`[tekst](url)`) worden zowel in taaktitels als in notities klikbare hyperlinks.
+  - Elke taak heeft een numeriek `backlogOrder`-volgordenummer en kan op zowel laptop als mobiel (via het sleep-handvat `⋮⋮` met Pointer Events én desktop drag-and-drop) van volgorde worden veranderd.
+  - Elke afgeronde taak (eenmalig én terugkerend) gaat automatisch naar *Daily* (`daily: true`). Binnen de *Daily*-weergave worden afgeronde taken **niet** doorgestreept zodat ze tijdens de daily goed leesbaar blijven.
+  - Terugkerende taken tonen een herhaal-icoon met hover/focus-tooltip, behouden hun vaste cadans via `recurrenceBaseDate`, en tonen buiten Daily op een afgeronde dag doorhaling + volgende datum.
+- **Mobiele weergave:**
+  - Op mobiel wordt de teksttitel *FocusFlow* in de header verborgen: het logo staat rechtsboven in de hoek met links daarvan de projectknoppen.
+  - Hoofdsecties gebruiken op mobiel geen dubbel buitenkader met extra padding zodat taakkaarten maximale schermbreedte krijgen, en ongewenst inzoomen bij snelle tikken of invoervelden wordt voorkomen (`16px` mobiele invoertekst + `touch-action: manipulation` + viewport-lock).
 - **iOS Herinneringen synchronisatie:** Aan/uit te zetten per taak (bij aanmaken en bewerken), met statusbadge op de taakkaart, instellingen en iPhone Shortcut-uitleg vanuit het hamburgermenu.
 - **Feedbackbeheer:** Ondersteunt kopiëren (kopieer-icoon), inline bewerken (potloodje), verwerken/heropenen (vinkje), verwijderen (prullenbakje) en twee tabbladen: *Open & Vandaag* en *Archief* (vóór vandaag verwerkt).
 - **Menu, zoeken & weergaven:** Hamburger-icoon links van de weergaven zonder tekst; *Ongedaan maken*, *Logboek* en *iOS Synchronisatie* staan in het dropdown-menu. Weergave *Alle taken* en *Backlog* hebben een inklapbare zoekknop naast de sorteerknop (met persistente sorteervoorkeur).

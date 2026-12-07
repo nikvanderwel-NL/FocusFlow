@@ -391,9 +391,14 @@ export function EditTaskModal({
               </label>
               <select
                 value={editingTask.status || "todo"}
-                onChange={(e) =>
-                  setEditingTask({ ...editingTask, status: e.target.value })
-                }
+                onChange={(e) => {
+                  const nextStatus = e.target.value;
+                  setEditingTask({
+                    ...editingTask,
+                    status: nextStatus,
+                    daily: nextStatus === "done" ? true : editingTask.daily
+                  });
+                }}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
               >
                 <option value="todo">To do</option>

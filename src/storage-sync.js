@@ -9,11 +9,12 @@ export const THEME_STORAGE_KEY = "focusflow_theme_v1";
 export const FEEDBACK_STORAGE_KEY = "focusflow_feedback_v1";
 export const INVOICES_STORAGE_KEY = "focusflow_invoices_v1";
 export const INVOICE_DEFAULTS_STORAGE_KEY = "focusflow_invoice_defaults_v1";
-export const BACKLOG_SORT_STORAGE_KEY = "focusflow_backlog_sort_v1";
+export const BACKLOG_SORT_STORAGE_KEY = "focusflow_backlog_sort_v2";
 export const ALL_TASKS_SORT_STORAGE_KEY = "focusflow_all_tasks_sort_v1";
 export const NEW_TASK_DRAFT_STORAGE_KEY = "focusflow_new_task_draft_v1";
 
 export const BACKLOG_SORT_OPTIONS = [
+  { id: "manual", label: "Handmatige volgorde" },
   { id: "newest", label: "Nieuwste eerst" },
   { id: "oldest", label: "Oudste eerst" },
   { id: "title_asc", label: "Titel (A–Z)" },
@@ -28,6 +29,21 @@ export const ALL_TASKS_SORT_OPTIONS = [
   ...BACKLOG_SORT_OPTIONS
 ];
 
+export function compareByBacklogOrder(a, b) {
+  const oa =
+    typeof a?.backlogOrder === "number" && Number.isFinite(a.backlogOrder)
+      ? a.backlogOrder
+      : Number.MAX_SAFE_INTEGER;
+  const ob =
+    typeof b?.backlogOrder === "number" && Number.isFinite(b.backlogOrder)
+      ? b.backlogOrder
+      : Number.MAX_SAFE_INTEGER;
+  if (oa !== ob) return oa - ob;
+  const ta = a?.createdAt ? Date.parse(a.createdAt) || 0 : 0;
+  const tb = b?.createdAt ? Date.parse(b.createdAt) || 0 : 0;
+  return tb - ta;
+}
+
 export function sortTasksList(list, sortBy) {
   const copy = [...list];
   const byNewest = (a, b) => {
@@ -35,12 +51,15 @@ export function sortTasksList(list, sortBy) {
     const tb = b.createdAt ? Date.parse(b.createdAt) || 0 : 0;
     return tb - ta;
   };
+  if (sortBy === "manual") {
+    return copy.sort(compareByBacklogOrder);
+  }
   if (sortBy === "date_asc") {
     return copy.sort((a, b) => {
       const da = a.targetDate || "9999-99-99";
       const db = b.targetDate || "9999-99-99";
       const cmp = da.localeCompare(db);
-      return cmp !== 0 ? cmp : byNewest(a, b);
+      return cmp !== 0 ? cmp : compareByBacklogOrder(a, b);
     });
   }
   if (sortBy === "date_desc") {
@@ -48,7 +67,7 @@ export function sortTasksList(list, sortBy) {
       const da = a.targetDate || "";
       const db = b.targetDate || "";
       const cmp = db.localeCompare(da);
-      return cmp !== 0 ? cmp : byNewest(a, b);
+      return cmp !== 0 ? cmp : compareByBacklogOrder(a, b);
     });
   }
   if (sortBy === "oldest") {
@@ -66,17 +85,20 @@ export function sortTasksList(list, sortBy) {
         getProjectLabel(b.project || "werk"),
         "nl"
       );
-      return cmp !== 0 ? cmp : byNewest(a, b);
+      return cmp !== 0 ? cmp : compareByBacklogOrder(a, b);
     });
   }
   if (sortBy === "daily_first") {
     return copy.sort((a, b) => {
       const da = a.daily ? 1 : 0;
       const db = b.daily ? 1 : 0;
-      return db !== da ? db - da : byNewest(a, b);
+      return db !== da ? db - da : compareByBacklogOrder(a, b);
     });
   }
-  return copy.sort(byNewest);
+  if (sortBy === "newest") {
+    return copy.sort(byNewest);
+  }
+  return copy.sort(compareByBacklogOrder);
 }
 
 export function readJsonStorage(key, fallback) {
@@ -157,14 +179,66 @@ export function cloneValue(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-export function normalizeTask(task) {
+export function normalizeTask(task, fallbackIndex = 0) {
+  const hasNumericOrder =
+    typeof task?.backlogOrder === "number" && Number.isFinite(task.backlogOrder);
+  const safeFallback =
+    typeof fallbackIndex === "number" && Number.isFinite(fallbackIndex)
+      ? fallbackIndex + 1
+      : 1;
   return normalizeTaskIosSync({
     ...task,
     project: task.project || "werk",
     daily: Boolean(task.daily),
     dailyNote: task.dailyNote || "",
+    backlogOrder: hasNumericOrder ? task.backlogOrder : safeFallback,
     recurrenceBaseDate: task.recurrenceBaseDate || task.targetDate || null
   });
+}
+
+export function getNextTopBacklogOrder(tasks = []) {
+  if (!Array.isArray(tasks) || tasks.length === 0) return 1;
+  let minOrder = Infinity;
+  for (const t of tasks) {
+    if (typeof t?.backlogOrder === "number" && Number.isFinite(t.backlogOrder)) {
+      if (t.backlogOrder < minOrder) minOrder = t.backlogOrder;
+    }
+  }
+  return Number.isFinite(minOrder) ? minOrder - 1 : 1;
+}
+
+export function reorderTasksById(
+  allTasks = [],
+  draggedId,
+  targetId,
+  position = "before",
+  { updateTargetDate = false, nextTargetDate = null } = {}
+) {
+  if (!Array.isArray(allTasks) || !draggedId || !targetId || draggedId === targetId) {
+    return allTasks;
+  }
+  const ordered = [...allTasks].sort(compareByBacklogOrder);
+  const fromIdx = ordered.findIndex((t) => t.id === draggedId);
+  if (fromIdx === -1) return allTasks;
+  if (!ordered.some((t) => t.id === targetId)) return allTasks;
+
+  let [moved] = ordered.splice(fromIdx, 1);
+  if (updateTargetDate) {
+    moved = {
+      ...moved,
+      status: "todo",
+      targetDate: nextTargetDate || null
+    };
+  }
+
+  const targetIdx = ordered.findIndex((t) => t.id === targetId);
+  const insertIdx = position === "after" ? targetIdx + 1 : targetIdx;
+  ordered.splice(insertIdx, 0, moved);
+
+  return ordered.map((t, idx) => ({
+    ...t,
+    backlogOrder: idx + 1
+  }));
 }
 
 export function normalizeNewTaskDraft(raw) {

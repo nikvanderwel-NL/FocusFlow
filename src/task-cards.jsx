@@ -5,7 +5,9 @@ import {
   DailySunIcon,
   EditPencilIcon,
   DeleteTrashIcon,
-  RepeatIcon
+  RepeatIcon,
+  ArchiveBoxIcon,
+  DragGripIcon
 } from "./ui-icons.jsx";
 import {
   toDateStr,
@@ -49,6 +51,8 @@ export function TaskCard({
   task,
   showScheduleActions = false,
   isCompletedEntry = false,
+  listKind = "",
+  listDate,
   activeProject,
   todayStr,
   accent,
@@ -56,8 +60,12 @@ export function TaskCard({
   expandedHistoryIds,
   expandedNotesIds,
   draggedTaskId,
+  dragOverTaskInfo,
   setDraggedTaskId,
   setDragOverTarget,
+  setDragOverTaskInfo,
+  onStartPointerDrag,
+  onReorderTaskDrop,
   setEditingTask,
   onToggleComplete,
   onToggleDaily,
@@ -73,6 +81,17 @@ export function TaskCard({
   const isNotesOpen = Boolean(expandedNotesIds[task.id]);
   const isDone = isCompletedEntry || task.status === "done";
   const isDaily = Boolean(task.daily);
+  const rawListDate =
+    listDate === undefined ? "" : listDate === null ? "__backlog__" : String(listDate);
+  const isDropTarget = Boolean(
+    !isCompletedEntry &&
+      dragOverTaskInfo &&
+      dragOverTaskInfo.taskId === task.id &&
+      dragOverTaskInfo.taskId !== draggedTaskId &&
+      (!dragOverTaskInfo.sectionTag || dragOverTaskInfo.sectionTag === listKind)
+  );
+  const isDropBefore = isDropTarget && dragOverTaskInfo.position === "before";
+  const isDropAfter = isDropTarget && dragOverTaskInfo.position === "after";
 
   function handleDoubleClick(e) {
     if (isInteractiveCardChild(e)) return;
@@ -82,20 +101,89 @@ export function TaskCard({
 
   return (
     <div
+      data-task-id={!isCompletedEntry ? task.id : undefined}
+      data-list-kind={!isCompletedEntry ? listKind : undefined}
+      data-list-date={!isCompletedEntry ? rawListDate : undefined}
+      data-section-tag={!isCompletedEntry ? listKind : undefined}
       draggable={!isCompletedEntry}
-      onDragStart={() => setDraggedTaskId(task.id)}
+      onDragStart={(e) => {
+        if (isCompletedEntry) return;
+        e.dataTransfer?.setData?.("text/plain", task.id);
+        setDraggedTaskId?.(task.id);
+      }}
+      onDragOver={(e) => {
+        if (isCompletedEntry || !draggedTaskId || draggedTaskId === task.id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = e.currentTarget.getBoundingClientRect();
+        const position = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+        setDragOverTarget?.(null);
+        setDragOverTaskInfo?.((prev) =>
+          prev &&
+          prev.taskId === task.id &&
+          prev.position === position &&
+          prev.sectionTag === listKind
+            ? prev
+            : {
+                taskId: task.id,
+                position,
+                listKind,
+                rawListDate,
+                sectionTag: listKind
+              }
+        );
+      }}
+      onDrop={(e) => {
+        if (isCompletedEntry || !draggedTaskId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = e.currentTarget.getBoundingClientRect();
+        const position = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+        if (draggedTaskId !== task.id) {
+          onReorderTaskDrop?.(draggedTaskId, task.id, position, listKind, rawListDate);
+        }
+        setDraggedTaskId?.(null);
+        setDragOverTarget?.(null);
+        setDragOverTaskInfo?.(null);
+      }}
       onDragEnd={() => {
-        setDraggedTaskId(null);
-        setDragOverTarget(null);
+        setDraggedTaskId?.(null);
+        setDragOverTarget?.(null);
+        setDragOverTaskInfo?.(null);
       }}
       onDoubleClick={handleDoubleClick}
-      className={`group rounded-xl border p-3.5 transition ${
+      className={`group relative rounded-xl border p-2.5 sm:p-3.5 transition ${
         isDone
           ? "border-slate-200/80 bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/50"
           : `border-slate-200 bg-white ${accent.borderHover} dark:border-slate-800 dark:bg-slate-900`
       } ${draggedTaskId === task.id ? "opacity-50" : ""}`}
     >
-      <div className="flex items-start gap-3">
+      {isDropBefore && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-2 -top-1.5 z-20 h-1 rounded-full bg-indigo-500 shadow-sm"
+        />
+      )}
+      {isDropAfter && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-2 -bottom-1.5 z-20 h-1 rounded-full bg-indigo-500 shadow-sm"
+        />
+      )}
+      <div className="flex items-start gap-2 sm:gap-2.5">
+        {!isCompletedEntry && (
+          <button
+            type="button"
+            data-drag-handle="true"
+            aria-label="Sleep om volgorde te wijzigen"
+            title="Sleep om volgorde te wijzigen"
+            onPointerDown={(e) => onStartPointerDrag?.(e, task.id)}
+            onClick={(e) => e.stopPropagation()}
+            className="-ml-1 mt-0 flex h-6 w-5 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded text-slate-300 transition hover:bg-slate-100 hover:text-slate-500 active:cursor-grabbing dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-400"
+          >
+            <DragGripIcon className="h-4 w-4" />
+          </button>
+        )}
         <button
           type="button"
           disabled={isCompletedEntry && hasRecurrence}
@@ -292,9 +380,11 @@ export function TaskCard({
                 <button
                   type="button"
                   onClick={() => onSetTargetDate(task.id, null)}
-                  className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  aria-label="Verplaats naar backlog"
+                  title="Verplaats naar backlog"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 >
-                  Naar backlog
+                  <ArchiveBoxIcon className="h-4 w-4" />
                 </button>
               )}
             </div>
@@ -312,6 +402,13 @@ export function DailyChecklistCard({
   todayStr,
   accent,
   expandedNotesIds,
+  draggedTaskId,
+  dragOverTaskInfo,
+  setDraggedTaskId,
+  setDragOverTarget,
+  setDragOverTaskInfo,
+  onStartPointerDrag,
+  onReorderTaskDrop,
   setEditingTask,
   onToggleComplete,
   onToggleDaily,
@@ -330,6 +427,14 @@ export function DailyChecklistCard({
   const isDone = task.status === "done" || isCompletedToday;
   const hasNotes = hasMarkdownContent(task.notes);
   const isNotesOpen = Boolean(expandedNotesIds[`daily-${sectionTag}-${task.id}`]);
+  const isDropTarget = Boolean(
+    dragOverTaskInfo &&
+      dragOverTaskInfo.taskId === task.id &&
+      dragOverTaskInfo.taskId !== draggedTaskId &&
+      (!dragOverTaskInfo.sectionTag || dragOverTaskInfo.sectionTag === sectionTag)
+  );
+  const isDropBefore = isDropTarget && dragOverTaskInfo.position === "before";
+  const isDropAfter = isDropTarget && dragOverTaskInfo.position === "after";
 
   function handleDoubleClick(e) {
     if (isInteractiveCardChild(e)) return;
@@ -339,52 +444,118 @@ export function DailyChecklistCard({
 
   return (
     <div
+      data-task-id={task.id}
+      data-list-kind="daily"
+      data-list-date=""
+      data-section-tag={sectionTag}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer?.setData?.("text/plain", task.id);
+        setDraggedTaskId?.(task.id);
+      }}
+      onDragOver={(e) => {
+        if (!draggedTaskId || draggedTaskId === task.id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = e.currentTarget.getBoundingClientRect();
+        const position = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+        setDragOverTarget?.(null);
+        setDragOverTaskInfo?.((prev) =>
+          prev &&
+          prev.taskId === task.id &&
+          prev.position === position &&
+          prev.sectionTag === sectionTag
+            ? prev
+            : {
+                taskId: task.id,
+                position,
+                listKind: "daily",
+                rawListDate: "",
+                sectionTag
+              }
+        );
+      }}
+      onDrop={(e) => {
+        if (!draggedTaskId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = e.currentTarget.getBoundingClientRect();
+        const position = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+        if (draggedTaskId !== task.id) {
+          onReorderTaskDrop?.(draggedTaskId, task.id, position, "daily", "");
+        }
+        setDraggedTaskId?.(null);
+        setDragOverTarget?.(null);
+        setDragOverTaskInfo?.(null);
+      }}
+      onDragEnd={() => {
+        setDraggedTaskId?.(null);
+        setDragOverTarget?.(null);
+        setDragOverTaskInfo?.(null);
+      }}
       onDoubleClick={handleDoubleClick}
-      className={`rounded-xl border p-3.5 transition ${
+      className={`relative rounded-xl border p-2.5 sm:p-3.5 transition ${
         isDone
           ? "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20"
           : `border-slate-200 bg-white ${accent.borderHover} dark:border-slate-800 dark:bg-slate-900`
-      }`}
+      } ${draggedTaskId === task.id ? "opacity-50" : ""}`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0 flex-1">
-          <button
-            type="button"
-            disabled={isCompletedToday && hasRecurrence}
-            onClick={() => onToggleComplete(task.id)}
-            title={
-              isCompletedToday && hasRecurrence
-                ? "Vandaag afgerond • Volgende instantie is ingepland"
-                : isDone && !hasRecurrence
-                ? "Zet terug op To do"
-                : "Markeer als gedaan"
-            }
-            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
-              isDone
-                ? "border-emerald-500 bg-emerald-500 text-white"
-                : "border-slate-300 hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400"
-            } ${isCompletedToday && hasRecurrence ? "cursor-default opacity-90" : ""}`}
-          >
-            {isDone && (
-              <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                <path
-                  fillRule="evenodd"
-                  d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            )}
-          </button>
+      {isDropBefore && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-2 -top-1.5 z-20 h-1 rounded-full bg-indigo-500 shadow-sm"
+        />
+      )}
+      {isDropAfter && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-2 -bottom-1.5 z-20 h-1 rounded-full bg-indigo-500 shadow-sm"
+        />
+      )}
+      <div className="flex items-start gap-2 sm:gap-2.5">
+        <button
+          type="button"
+          data-drag-handle="true"
+          aria-label="Sleep om volgorde te wijzigen"
+          title="Sleep om volgorde te wijzigen"
+          onPointerDown={(e) => onStartPointerDrag?.(e, task.id)}
+          onClick={(e) => e.stopPropagation()}
+          className="-ml-1 mt-0 flex h-6 w-5 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded text-slate-300 transition hover:bg-slate-100 hover:text-slate-500 active:cursor-grabbing dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-400"
+        >
+          <DragGripIcon className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          disabled={isCompletedToday && hasRecurrence}
+          onClick={() => onToggleComplete(task.id)}
+          title={
+            isCompletedToday && hasRecurrence
+              ? "Vandaag afgerond • Volgende instantie is ingepland"
+              : isDone && !hasRecurrence
+              ? "Zet terug op To do"
+              : "Markeer als gedaan"
+          }
+          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
+            isDone
+              ? "border-emerald-500 bg-emerald-500 text-white"
+              : "border-slate-300 hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400"
+          } ${isCompletedToday && hasRecurrence ? "cursor-default opacity-90" : ""}`}
+        >
+          {isDone && (
+            <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                fillRule="evenodd"
+                d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                clipRule="evenodd"
+              />
+            </svg>
+          )}
+        </button>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`min-w-0 break-words text-sm font-semibold ${
-                  isDone
-                    ? "line-through text-slate-500 dark:text-slate-400"
-                    : "text-slate-900 dark:text-slate-100"
-                }`}
-              >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 pt-0.5">
+              <span className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {renderTextWithLinks(task.title)}
               </span>
               {activeProject === "all" && (
@@ -412,50 +583,54 @@ export function DailyChecklistCard({
               )}
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {hasNotes && (
-                <button
-                  type="button"
-                  onClick={() => onToggleNotesExpand(`daily-${sectionTag}-${task.id}`)}
-                  className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                >
-                  📝 Notities {isNotesOpen ? "▲" : "▼"}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onToggleDaily(task.id)}
-                aria-pressed={Boolean(task.daily)}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                  task.daily
-                    ? "border-amber-400/80 bg-amber-100 text-amber-800 shadow-inner ring-1 ring-amber-400/50 hover:bg-amber-200 dark:border-amber-600/70 dark:bg-amber-900/60 dark:text-amber-300 dark:hover:bg-amber-900/80"
-                    : "border-transparent bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                }`}
-              >
-                <DailySunIcon active={Boolean(task.daily)} className="h-3.5 w-3.5" />
-                <span>{task.daily ? "Daily actief" : "Zet op Daily"}</span>
-              </button>
+            <div className="-mt-0.5 flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => setEditingTask(cloneValue(task))}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                aria-label="Bewerken"
+                title="Bewerken"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
-                <EditPencilIcon className="h-3.5 w-3.5" />
-                <span>Bewerken</span>
+                <EditPencilIcon className="h-4 w-4" />
               </button>
             </div>
-
-            {isNotesOpen && hasNotes && (
-              <div
-                className="ff-notes-editor mt-2 rounded-lg border border-slate-200/80 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/70"
-                dangerouslySetInnerHTML={{ __html: markdownToEditorHtml(task.notes) }}
-              />
-            )}
           </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {hasNotes && (
+              <button
+                type="button"
+                onClick={() => onToggleNotesExpand(`daily-${sectionTag}-${task.id}`)}
+                className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                📝 Notities {isNotesOpen ? "▲" : "▼"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onToggleDaily(task.id)}
+              aria-pressed={Boolean(task.daily)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                task.daily
+                  ? "border-amber-400/80 bg-amber-100 text-amber-800 shadow-inner ring-1 ring-amber-400/50 hover:bg-amber-200 dark:border-amber-600/70 dark:bg-amber-900/60 dark:text-amber-300 dark:hover:bg-amber-900/80"
+                  : "border-transparent bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              <DailySunIcon active={Boolean(task.daily)} className="h-3.5 w-3.5" />
+              <span>{task.daily ? "Daily actief" : "Zet op Daily"}</span>
+            </button>
+          </div>
+
+          {isNotesOpen && hasNotes && (
+            <div
+              className="ff-notes-editor mt-2 rounded-lg border border-slate-200/80 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/70"
+              dangerouslySetInnerHTML={{ __html: markdownToEditorHtml(task.notes) }}
+            />
+          )}
         </div>
       </div>
 
-      <div className="mt-3 pl-8">
+      <div className="mt-2.5 pl-0 sm:mt-3 sm:pl-12">
         <label className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
           Daily-notitie / update
         </label>

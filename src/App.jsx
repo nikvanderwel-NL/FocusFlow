@@ -33,6 +33,9 @@ import {
   ALL_TASKS_SORT_STORAGE_KEY,
   NEW_TASK_DRAFT_STORAGE_KEY,
   BACKLOG_SORT_OPTIONS,
+  compareByBacklogOrder,
+  getNextTopBacklogOrder,
+  reorderTasksById,
   sortTasksList,
   readJsonStorage,
   writeJsonStorage,
@@ -100,7 +103,7 @@ export default function App() {
   const [showDoneInDay, setShowDoneInDay] = useState(true);
   const [backlogFilter, setBacklogFilter] = useState("all");
   const [backlogSort, setBacklogSort] = useState(() =>
-    readJsonStorage(BACKLOG_SORT_STORAGE_KEY, "newest")
+    readJsonStorage(BACKLOG_SORT_STORAGE_KEY, "manual")
   );
   const [backlogSortOpen, setBacklogSortOpen] = useState(false);
   const backlogSortRef = useRef(null);
@@ -160,6 +163,10 @@ export default function App() {
   const [expandedNotesIds, setExpandedNotesIds] = useState({});
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverTarget, setDragOverTarget] = useState(null);
+  const [dragOverTaskInfo, setDragOverTaskInfo] = useState(null);
+  const dragOverTargetRef = useRef(null);
+  const dragOverTaskInfoRef = useRef(null);
+  const pointerDragCleanupRef = useRef(null);
   const [toast, setToast] = useState(null);
 
   const fbReady = true;
@@ -198,9 +205,20 @@ export default function App() {
     userRef.current = user;
   }, [user]);
   useEffect(() => {
+    dragOverTargetRef.current = dragOverTarget;
+  }, [dragOverTarget]);
+  useEffect(() => {
+    dragOverTaskInfoRef.current = dragOverTaskInfo;
+  }, [dragOverTaskInfo]);
+  useEffect(() => {
     try {
       localStorage.removeItem(LEGACY_LOCAL_STORAGE_SYNC_KEY);
     } catch {}
+    return () => {
+      if (typeof pointerDragCleanupRef.current === "function") {
+        pointerDragCleanupRef.current();
+      }
+    };
   }, []);
 
   const fileInputRef = useRef(null);
@@ -557,7 +575,11 @@ export default function App() {
       ) {
         return;
       }
-      if (e.target && e.target.closest && e.target.closest('[role="dialog"], .fixed.inset-0')) {
+      if (
+        e.target &&
+        e.target.closest &&
+        e.target.closest('[role="dialog"], .fixed.inset-0, [data-drag-handle]')
+      ) {
         return;
       }
       const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
@@ -1206,6 +1228,7 @@ export default function App() {
       notes: newTaskNotes.trim(),
       daily: Boolean(newTaskDaily),
       dailyNote: "",
+      backlogOrder: getNextTopBacklogOrder(tasksRef.current),
       recurrence,
       recurrenceBaseDate: newTaskDate || null,
       completions: [],
@@ -1273,7 +1296,7 @@ export default function App() {
             }
           ];
 
-          const nextDaily = hasRecurrence ? Boolean(t.daily) : true;
+          const nextDaily = true;
 
           if (hasRecurrence) {
             const nextDue = computeNextDueDate(t, completedOnStr);
@@ -1303,7 +1326,10 @@ export default function App() {
     if (target.status === "todo" && hasRecurrence) {
       const nextDue = computeNextDueDate(target, completedOnStr);
       showToast(
-        `"${target.title}" afgerond • Volgende datum: ${formatDutchDate(nextDue, todayStr)}`,
+        `"${target.title}" afgerond en op Daily gezet • Volgende datum: ${formatDutchDate(
+          nextDue,
+          todayStr
+        )}`,
         true
       );
     } else if (target.status === "todo") {
@@ -1362,6 +1388,222 @@ export default function App() {
     }
   }
 
+  function handleReorderTaskDrop(
+    draggedId,
+    targetId,
+    position = "before",
+    listKind = "",
+    rawListDate = ""
+  ) {
+    if (!draggedId || !targetId || draggedId === targetId) return;
+    const currentTasks = tasksRef.current || [];
+    const draggedTask = currentTasks.find((t) => t.id === draggedId);
+    const targetTask = currentTasks.find((t) => t.id === targetId);
+    if (!draggedTask || !targetTask) return;
+
+    const hasExplicitDateContext =
+      rawListDate === "__backlog__" || (typeof rawListDate === "string" && rawListDate.length > 0);
+    const nextTargetDate = rawListDate === "__backlog__" ? null : rawListDate || null;
+    const shouldUpdateDate =
+      hasExplicitDateContext && (draggedTask.targetDate || null) !== nextTargetDate;
+
+    if (listKind === "backlog" && backlogSort !== "manual") {
+      setBacklogSort("manual");
+    } else if (listKind === "all" && allTasksSort !== "manual") {
+      const sameDate = (draggedTask.targetDate || "") === (targetTask.targetDate || "");
+      const isDateSort = allTasksSort === "date_asc" || allTasksSort === "date_desc";
+      if (!isDateSort || !sameDate) {
+        setAllTasksSort("manual");
+      }
+    }
+
+    commitTasksChange(
+      (prev) =>
+        reorderTasksById(prev, draggedId, targetId, position, {
+          updateTargetDate: shouldUpdateDate,
+          nextTargetDate
+        }),
+      `Volgorde van "${draggedTask.title}"`
+    );
+
+    if (shouldUpdateDate) {
+      showToast(
+        nextTargetDate
+          ? `Gepland op ${formatDutchDate(nextTargetDate, todayStr)} en volgorde bijgewerkt`
+          : "Verplaatst naar backlog en volgorde bijgewerkt",
+        true
+      );
+    } else {
+      showToast("Volgorde bijgewerkt", true);
+    }
+  }
+
+  const handleReorderTaskDropRef = useRef(null);
+  const handleSetTargetDateRef = useRef(null);
+  handleReorderTaskDropRef.current = handleReorderTaskDrop;
+  handleSetTargetDateRef.current = handleSetTargetDate;
+
+  const handleStartPointerDrag = useCallback((e, taskId) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (typeof pointerDragCleanupRef.current === "function") {
+      pointerDragCleanupRef.current();
+    }
+
+    const pointerId = e.pointerId;
+    const startY = e.clientY;
+    let moved = false;
+    let lastClientY = e.clientY;
+    let autoScrollRaf = null;
+
+    setDraggedTaskId(taskId);
+    setDragOverTarget(null);
+    setDragOverTaskInfo(null);
+    dragOverTargetRef.current = null;
+    dragOverTaskInfoRef.current = null;
+
+    const runAutoScroll = () => {
+      if (!moved) {
+        autoScrollRaf = null;
+        return;
+      }
+      const EDGE = 72;
+      const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+      let delta = 0;
+      if (lastClientY < EDGE) {
+        delta = -Math.ceil(((EDGE - lastClientY) / EDGE) * 10);
+      } else if (vh > 0 && lastClientY > vh - EDGE) {
+        delta = Math.ceil(((lastClientY - (vh - EDGE)) / EDGE) * 10);
+      }
+      if (delta !== 0) {
+        window.scrollBy(0, delta);
+        autoScrollRaf = window.requestAnimationFrame(runAutoScroll);
+      } else {
+        autoScrollRaf = null;
+      }
+    };
+
+    const onPointerMove = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      if (!moved && Math.abs(ev.clientY - startY) < 4) return;
+      moved = true;
+      lastClientY = ev.clientY;
+      if (ev.cancelable) ev.preventDefault();
+
+      if (!autoScrollRaf) {
+        const EDGE = 72;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+        if (lastClientY < EDGE || (vh > 0 && lastClientY > vh - EDGE)) {
+          autoScrollRaf = window.requestAnimationFrame(runAutoScroll);
+        }
+      }
+
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+      const cardEl = hit?.closest?.("[data-task-id]");
+      if (cardEl) {
+        const overId = cardEl.getAttribute("data-task-id");
+        if (overId && overId !== taskId) {
+          const rect = cardEl.getBoundingClientRect();
+          const position = ev.clientY < rect.top + rect.height / 2 ? "before" : "after";
+          const listKind = cardEl.getAttribute("data-list-kind") || "";
+          const rawListDate = cardEl.getAttribute("data-list-date") || "";
+          const sectionTag = cardEl.getAttribute("data-section-tag") || "";
+          const nextInfo = { taskId: overId, position, listKind, rawListDate, sectionTag };
+          dragOverTargetRef.current = null;
+          dragOverTaskInfoRef.current = nextInfo;
+          setDragOverTarget((prev) => (prev === null ? prev : null));
+          setDragOverTaskInfo((prev) =>
+            prev &&
+            prev.taskId === overId &&
+            prev.position === position &&
+            prev.sectionTag === sectionTag
+              ? prev
+              : nextInfo
+          );
+          return;
+        }
+      }
+
+      const dayEl = hit?.closest?.("[data-drop-day]");
+      if (dayEl) {
+        const dropDay = dayEl.getAttribute("data-drop-day");
+        dragOverTaskInfoRef.current = null;
+        dragOverTargetRef.current = dropDay;
+        setDragOverTaskInfo((prev) => (prev === null ? prev : null));
+        setDragOverTarget((prev) => (prev === dropDay ? prev : dropDay));
+        return;
+      }
+
+      const backlogEl = hit?.closest?.('[data-drop-zone="backlog"]');
+      if (backlogEl) {
+        dragOverTaskInfoRef.current = null;
+        dragOverTargetRef.current = "backlog";
+        setDragOverTaskInfo((prev) => (prev === null ? prev : null));
+        setDragOverTarget((prev) => (prev === "backlog" ? prev : "backlog"));
+        return;
+      }
+
+      dragOverTaskInfoRef.current = null;
+      dragOverTargetRef.current = null;
+      setDragOverTaskInfo((prev) => (prev === null ? prev : null));
+      setDragOverTarget((prev) => (prev === null ? prev : null));
+    };
+
+    const cleanup = () => {
+      if (autoScrollRaf) {
+        window.cancelAnimationFrame(autoScrollRaf);
+        autoScrollRaf = null;
+      }
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+      pointerDragCleanupRef.current = null;
+    };
+
+    const finishDrag = (commit) => {
+      const finalTaskInfo = dragOverTaskInfoRef.current;
+      const finalTarget = dragOverTargetRef.current;
+      cleanup();
+      dragOverTaskInfoRef.current = null;
+      dragOverTargetRef.current = null;
+      setDraggedTaskId(null);
+      setDragOverTarget(null);
+      setDragOverTaskInfo(null);
+
+      if (!commit || !moved) return;
+      if (finalTaskInfo && finalTaskInfo.taskId && finalTaskInfo.taskId !== taskId) {
+        handleReorderTaskDropRef.current?.(
+          taskId,
+          finalTaskInfo.taskId,
+          finalTaskInfo.position,
+          finalTaskInfo.listKind,
+          finalTaskInfo.rawListDate
+        );
+      } else if (finalTarget === "backlog") {
+        handleSetTargetDateRef.current?.(taskId, null);
+      } else if (finalTarget) {
+        handleSetTargetDateRef.current?.(taskId, finalTarget);
+      }
+    };
+
+    const onPointerUp = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      finishDrag(true);
+    };
+
+    const onPointerCancel = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      finishDrag(false);
+    };
+
+    pointerDragCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+  }, []);
+
   const projectTasks = useMemo(() => {
     if (activeProject === "all") return tasks;
     return tasks.filter((t) => (t.project || "werk") === activeProject);
@@ -1412,9 +1654,9 @@ export default function App() {
   }, [projectTasks, searchQuery]);
 
   const overdueTasks = useMemo(() => {
-    return filteredTasks.filter(
-      (t) => t.status === "todo" && t.targetDate && t.targetDate < todayStr
-    );
+    return filteredTasks
+      .filter((t) => t.status === "todo" && t.targetDate && t.targetDate < todayStr)
+      .sort(compareByBacklogOrder);
   }, [filteredTasks, todayStr]);
 
   function handleMoveAllOverdueToToday() {
@@ -1444,33 +1686,36 @@ export default function App() {
     if (e && e.preventDefault) e.preventDefault();
     if (!editingTask || !editingTask.title.trim()) return;
 
+    const nowIso = new Date().toISOString();
     commitTasksChange(
       (prev) =>
-        prev.map((t) =>
-          t.id === editingTask.id
-            ? iosSync.decorateEditedTask(
-                t,
-                {
-                  ...t,
-                  title: editingTask.title.trim(),
-                  project: editingTask.project || "werk",
-                  targetDate: editingTask.targetDate || null,
-                  recurrenceBaseDate: editingTask.targetDate || null,
-                  notes: (editingTask.notes || "").trim(),
-                  daily: Boolean(editingTask.daily),
-                  dailyNote: editingTask.dailyNote || "",
-                  status: editingTask.status || "todo",
-                  recurrence: editingTask.recurrence || {
-                    type: "none",
-                    interval: 1,
-                    unit: "days",
-                    mode: "from_completion"
-                  }
-                },
-                editingTask
-              )
-            : t
-        ),
+        prev.map((t) => {
+          if (t.id !== editingTask.id) return t;
+          const nextStatus = editingTask.status || "todo";
+          const transitionedToDone = t.status !== "done" && nextStatus === "done";
+          return iosSync.decorateEditedTask(
+            t,
+            {
+              ...t,
+              title: editingTask.title.trim(),
+              project: editingTask.project || "werk",
+              targetDate: editingTask.targetDate || null,
+              recurrenceBaseDate: editingTask.targetDate || null,
+              notes: (editingTask.notes || "").trim(),
+              daily: Boolean(editingTask.daily),
+              dailyNote: editingTask.dailyNote || "",
+              status: nextStatus,
+              completedAt: transitionedToDone ? nowIso : t.completedAt,
+              recurrence: editingTask.recurrence || {
+                type: "none",
+                interval: 1,
+                unit: "days",
+                mode: "from_completion"
+              }
+            },
+            editingTask
+          );
+        }),
       `Bewerken van "${editingTask.title.trim()}"`
     );
     setEditingTask(null);
@@ -1518,7 +1763,9 @@ export default function App() {
   }
 
   const selectedDateTodoTasks = useMemo(() => {
-    return filteredTasks.filter((t) => t.status === "todo" && t.targetDate === selectedDate);
+    return filteredTasks
+      .filter((t) => t.status === "todo" && t.targetDate === selectedDate)
+      .sort(compareByBacklogOrder);
   }, [filteredTasks, selectedDate]);
 
   const selectedDateDoneTasks = useMemo(() => {
@@ -1540,11 +1787,13 @@ export default function App() {
   }, [filteredTasks, selectedDate, todayStr]);
 
   const dailyMarkedTasks = useMemo(() => {
-    return filteredTasks.filter((t) => Boolean(t.daily));
+    return filteredTasks.filter((t) => Boolean(t.daily)).sort(compareByBacklogOrder);
   }, [filteredTasks]);
 
   const todayPlannedTasks = useMemo(() => {
-    return filteredTasks.filter((t) => t.targetDate === todayStr);
+    return filteredTasks
+      .filter((t) => t.targetDate === todayStr)
+      .sort(compareByBacklogOrder);
   }, [filteredTasks, todayStr]);
 
   const backlogTasks = useMemo(() => {
@@ -1715,8 +1964,12 @@ export default function App() {
     expandedHistoryIds,
     expandedNotesIds,
     draggedTaskId,
+    dragOverTaskInfo,
     setDraggedTaskId,
     setDragOverTarget,
+    setDragOverTaskInfo,
+    onStartPointerDrag: handleStartPointerDrag,
+    onReorderTaskDrop: handleReorderTaskDrop,
     setEditingTask,
     onToggleComplete: handleToggleComplete,
     onToggleDaily: handleToggleDaily,
@@ -1731,6 +1984,13 @@ export default function App() {
     todayStr,
     accent,
     expandedNotesIds,
+    draggedTaskId,
+    dragOverTaskInfo,
+    setDraggedTaskId,
+    setDragOverTarget,
+    setDragOverTaskInfo,
+    onStartPointerDrag: handleStartPointerDrag,
+    onReorderTaskDrop: handleReorderTaskDrop,
     setEditingTask,
     onToggleComplete: handleToggleComplete,
     onToggleDaily: handleToggleDaily,
@@ -1774,13 +2034,17 @@ export default function App() {
       )}
 
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto max-w-7xl px-4 py-3 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Projecten">
+        <div className="mx-auto max-w-7xl px-2.5 py-2 space-y-2 sm:px-4 sm:py-3 sm:space-y-2.5">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 sm:pb-2.5 dark:border-slate-800">
+            <div
+              className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex-wrap sm:gap-1.5"
+              role="group"
+              aria-label="Projecten"
+            >
               <button
                 type="button"
                 onClick={() => setActiveProject("all")}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                className={`shrink-0 inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 py-1 sm:px-3.5 sm:py-1.5 text-xs font-bold transition ${
                   activeProject === "all"
                     ? "border-transparent bg-purple-600 text-white shadow-sm"
                     : "border-purple-200 bg-purple-50/70 text-purple-800 hover:bg-purple-100 dark:border-purple-900/70 dark:bg-purple-950/30 dark:text-purple-300 dark:hover:bg-purple-950/60"
@@ -1822,7 +2086,7 @@ export default function App() {
                     key={proj.id}
                     type="button"
                     onClick={() => setActiveProject(proj.id)}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    className={`shrink-0 inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 py-1 sm:px-3.5 sm:py-1.5 text-xs font-bold transition ${
                       isActive ? `${activeStyles} border-transparent` : inactiveStyles
                     }`}
                   >
@@ -1841,29 +2105,33 @@ export default function App() {
               })}
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2">
-                <div
-                  className={`flex h-7 w-7 items-center justify-center rounded-lg shadow-sm ${accent.primaryBtn}`}
-                  title="FocusFlow"
-                >
-                  <FocusFlowMark className="h-4 w-4" />
-                </div>
-                <span className="text-sm font-bold">FocusFlow</span>
-                <span
-                  className={`text-xs font-medium ${
-                    isSyncing
-                      ? "text-amber-500 dark:text-amber-400 animate-pulse"
-                      : syncStatus === "Lokaal" || syncStatus === "Alleen lokaal"
-                      ? "text-slate-500 dark:text-slate-500"
-                      : syncStatus.includes("Fout")
-                      ? "text-rose-500 dark:text-rose-400"
-                      : "text-emerald-500 dark:text-emerald-400"
-                  }`}
-                >
-                  {syncStatus}
-                </span>
+            <div className="flex shrink-0 items-center gap-2">
+              <div
+                className={`relative flex h-7 w-7 items-center justify-center rounded-lg shadow-sm ${accent.primaryBtn}`}
+                title={`FocusFlow (${syncStatus})`}
+              >
+                <FocusFlowMark className="h-4 w-4" />
+                {syncStatus.includes("Fout") && (
+                  <span
+                    className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900 sm:hidden"
+                    aria-hidden="true"
+                  />
+                )}
               </div>
+              <span className="hidden text-sm font-bold sm:inline">FocusFlow</span>
+              <span
+                className={`hidden text-xs font-medium sm:inline ${
+                  isSyncing
+                    ? "text-amber-500 dark:text-amber-400 animate-pulse"
+                    : syncStatus === "Lokaal" || syncStatus === "Alleen lokaal"
+                    ? "text-slate-500 dark:text-slate-500"
+                    : syncStatus.includes("Fout")
+                    ? "text-rose-500 dark:text-rose-400"
+                    : "text-emerald-500 dark:text-emerald-400"
+                }`}
+              >
+                {syncStatus}
+              </span>
             </div>
           </div>
 
@@ -2030,7 +2298,7 @@ export default function App() {
                 )}
               </div>
 
-              <nav className="flex min-w-0 flex-nowrap items-center overflow-x-auto whitespace-nowrap rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-slate-800">
+              <nav className="no-scrollbar flex min-w-0 flex-nowrap items-center overflow-x-auto whitespace-nowrap rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-slate-800">
                 {navTabs.map((tab) => (
                   <button
                     key={tab.id}
@@ -2079,7 +2347,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="mx-auto max-w-7xl px-4 pt-5">
+      <main className="mx-auto max-w-7xl px-2.5 pt-2.5 sm:px-4 sm:pt-5">
         {viewMode === "invoices" && activeProject === "verburch" && (
           <FocusFlowInvoicesSection
             invoices={invoices}
@@ -2149,13 +2417,13 @@ export default function App() {
 
         {!["daily", "overdue", "logbook", "invoices", "all"].includes(viewMode) && (
           <div
-            className={`grid gap-6 ${
+            className={`grid gap-4 sm:gap-6 ${
               viewMode === "split" ? "lg:grid-cols-12" : "grid-cols-1"
             }`}
           >
             {(viewMode === "split" || viewMode === "day") && (
               <section
-                className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 ${
+                className={`border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900 ${
                   viewMode === "split" ? "lg:col-span-7" : ""
                 }`}
               >
@@ -2212,7 +2480,7 @@ export default function App() {
                 </div>
 
                 {overdueTasks.length > 0 && (
-                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 dark:border-amber-900/70 dark:bg-amber-950/30">
+                  <div className="mt-3 sm:mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 sm:p-3.5 dark:border-amber-900/70 dark:bg-amber-950/30">
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300">
                         Verlopen taken ({overdueTasks.length})
@@ -2230,6 +2498,7 @@ export default function App() {
                         <TaskCard
                           key={t.id}
                           task={t}
+                          listKind="overdue"
                           showScheduleActions
                           {...sharedTaskCardProps}
                         />
@@ -2240,7 +2509,7 @@ export default function App() {
 
                 {dayLayout === "focus" ? (
                   <>
-                    <div className="mt-4 grid grid-cols-7 gap-1.5">
+                    <div className="mt-3 sm:mt-4 grid grid-cols-7 gap-1 sm:gap-1.5">
                       {weekDays.map((dStr) => {
                         const isSelected = dStr === selectedDate;
                         const isToday = dStr === todayStr;
@@ -2256,6 +2525,7 @@ export default function App() {
                           <button
                             key={dStr}
                             type="button"
+                            data-drop-day={dStr}
                             onClick={() => setSelectedDate(dStr)}
                             onDragOver={(e) => {
                               e.preventDefault();
@@ -2270,12 +2540,12 @@ export default function App() {
                                 setDraggedTaskId(null);
                               }
                             }}
-                            className={`flex flex-col items-center rounded-xl border p-2 text-center transition ${
+                            className={`flex flex-col items-center rounded-xl border p-1.5 sm:p-2 text-center transition ${
                               isSelected
                                 ? accent.selectedDay
                                 : dragOverTarget === dStr
                                 ? "border-slate-400 bg-slate-100 dark:bg-slate-800"
-                                : `border-slate-200 bg-slate-50/70 ${accent.borderHover} dark:border-slate-800 dark:bg-slate-950/50`
+                                : `border-slate-200 bg-white sm:bg-slate-50/70 ${accent.borderHover} dark:border-slate-800 dark:bg-slate-900 sm:dark:bg-slate-950/50`
                             }`}
                           >
                             <span className="text-[11px] uppercase opacity-80">{wd}</span>
@@ -2301,9 +2571,9 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="mt-5 space-y-2.5">
+                    <div className="mt-3 sm:mt-5 space-y-2 sm:space-y-2.5">
                       {selectedDateTodoTasks.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-800">
+                        <div className="rounded-xl border border-dashed border-slate-200 bg-white/70 p-4 sm:p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/50">
                           Geen openstaande taken gepland voor{" "}
                           {formatDutchDate(selectedDate, todayStr).toLowerCase()}.
                         </div>
@@ -2312,6 +2582,8 @@ export default function App() {
                           <TaskCard
                             key={t.id}
                             task={t}
+                            listKind="day"
+                            listDate={selectedDate}
                             showScheduleActions
                             {...sharedTaskCardProps}
                           />
@@ -2331,7 +2603,7 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="mt-6 border-t border-slate-100 pt-4 dark:border-slate-800">
+                    <div className="mt-4 border-t border-slate-200/80 pt-3 sm:mt-6 sm:border-slate-100 sm:pt-4 dark:border-slate-800">
                       <button
                         type="button"
                         onClick={() => setShowDoneInDay((v) => !v)}
@@ -2355,14 +2627,15 @@ export default function App() {
                     </div>
                   </>
                 ) : (
-                  <div className="mt-4 space-y-5">
+                  <div className="mt-3 sm:mt-4 space-y-3 sm:space-y-5">
                     {upcomingDaysList.map((dStr) => {
-                      const dayItems = filteredTasks.filter(
-                        (t) => t.status === "todo" && t.targetDate === dStr
-                      );
+                      const dayItems = filteredTasks
+                        .filter((t) => t.status === "todo" && t.targetDate === dStr)
+                        .sort(compareByBacklogOrder);
                       return (
                         <div
                           key={dStr}
+                          data-drop-day={dStr}
                           onDragOver={(e) => {
                             e.preventDefault();
                             setDragOverTarget(dStr);
@@ -2375,10 +2648,10 @@ export default function App() {
                               setDraggedTaskId(null);
                             }
                           }}
-                          className={`rounded-xl border p-3.5 ${
+                          className={`rounded-xl border p-2.5 sm:p-3.5 ${
                             dragOverTarget === dStr
                               ? "border-slate-400 bg-slate-100/70 dark:bg-slate-800/50"
-                              : "border-slate-200/80 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40"
+                              : "border-slate-200/80 bg-white/70 sm:bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/50 sm:dark:bg-slate-950/40"
                           }`}
                         >
                           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -2407,6 +2680,8 @@ export default function App() {
                                 <TaskCard
                                   key={t.id}
                                   task={t}
+                                  listKind="day"
+                                  listDate={dStr}
                                   showScheduleActions
                                   {...sharedTaskCardProps}
                                 />
@@ -2423,6 +2698,7 @@ export default function App() {
 
             {(viewMode === "split" || viewMode === "backlog") && (
               <section
+                data-drop-zone="backlog"
                 onDragOver={(e) => {
                   e.preventDefault();
                   setDragOverTarget("backlog");
@@ -2436,10 +2712,10 @@ export default function App() {
                     setDraggedTaskId(null);
                   }
                 }}
-                className={`rounded-2xl border p-5 shadow-sm transition ${
+                className={`transition sm:rounded-2xl sm:border sm:p-5 sm:shadow-sm ${
                   dragOverTarget === "backlog"
-                    ? "border-slate-400 bg-slate-100/60 dark:bg-slate-800/40"
-                    : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                    ? "rounded-xl border border-slate-400 bg-slate-100/60 p-2 dark:bg-slate-800/40"
+                    : "border-0 bg-transparent p-0 shadow-none sm:border-slate-200 sm:bg-white dark:sm:border-slate-800 dark:sm:bg-slate-900"
                 } ${viewMode === "split" ? "lg:col-span-5" : ""}`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -2480,10 +2756,10 @@ export default function App() {
                         aria-expanded={backlogSortOpen}
                         title={`Sorteren: ${
                           BACKLOG_SORT_OPTIONS.find((opt) => opt.id === backlogSort)?.label ||
-                          "Nieuwste eerst"
+                          "Handmatige volgorde"
                         }`}
                         className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-                          backlogSort !== "newest"
+                          backlogSort !== "manual"
                             ? `${accent.badge} border-transparent`
                             : "border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                         }`}
@@ -2583,9 +2859,9 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="mt-4 space-y-2.5">
+                <div className="mt-3 sm:mt-4 space-y-2 sm:space-y-2.5">
                   {backlogTasks.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-800">
+                    <div className="rounded-xl border border-dashed border-slate-200 bg-white/70 p-4 sm:p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/50">
                       Geen taken in de backlog voor dit filter.
                     </div>
                   ) : (
@@ -2593,6 +2869,8 @@ export default function App() {
                       <TaskCard
                         key={t.id}
                         task={t}
+                        listKind="backlog"
+                        listDate={null}
                         showScheduleActions
                         {...sharedTaskCardProps}
                       />

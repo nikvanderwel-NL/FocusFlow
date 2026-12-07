@@ -26,19 +26,18 @@ export function DailyView({
   dailyCardProps
 }) {
   return (
-    <section className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-start justify-between gap-3">
+    <section className="space-y-4 sm:space-y-6">
+      <div className="border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900">
+        <div className="flex items-start justify-between gap-2 sm:gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold">Daily — Gemarkeerde &amp; afgeronde taken</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Overzicht van alle taken met het Daily-kenmerk (inclusief eenmalig afgeronde taken,
-              exclusief terugkerende taken tenzij aangezet) om af te lopen en notities bij te
-              houden.
+            <h2 className="text-base sm:text-lg font-bold">Daily — Gemarkeerde &amp; afgeronde taken</h2>
+            <p className="mt-0.5 sm:mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Overzicht van alle taken met het Daily-kenmerk (inclusief afgeronde taken) om af te
+              lopen en notities bij te houden.
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${accent.badge}`}>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${accent.badge}`}>
               {dailyMarkedTasks.length} in Daily
             </span>
             <NewTaskTriggerButton
@@ -50,12 +49,11 @@ export function DailyView({
         </div>
 
         {dailyMarkedTasks.length === 0 ? (
-          <p className="mt-5 rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-800">
-            Nog geen taken in de Daily. Rond een niet-terugkerende taak af of klik op het zonnetje
-            bij een taak.
+          <p className="mt-3 sm:mt-5 rounded-xl border border-dashed border-slate-200 bg-white/70 p-4 sm:p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/50">
+            Nog geen taken in de Daily. Rond een taak af of klik op het zonnetje bij een taak.
           </p>
         ) : (
-          <div className="mt-5 space-y-3">
+          <div className="mt-3 sm:mt-5 space-y-2 sm:space-y-3">
             {dailyMarkedTasks.map((t) => (
               <DailyChecklistCard
                 key={`daily-list-${t.id}`}
@@ -68,17 +66,17 @@ export function DailyView({
         )}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-start justify-between gap-3">
+      <div className="border-t border-slate-200/80 pt-4 sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:border-slate-800 dark:sm:border-slate-800 dark:sm:bg-slate-900">
+        <div className="flex items-start justify-between gap-2 sm:gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold">Gepland voor vandaag</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="text-base sm:text-lg font-bold">Gepland voor vandaag</h2>
+            <p className="mt-0.5 sm:mt-1 text-xs text-slate-500 dark:text-slate-400">
               Taken gepland op {formatFullDutchDate(todayStr)} ({todayStr}) om direct mee te nemen
               in je daily-update.
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${accent.badge}`}>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${accent.badge}`}>
               {todayPlannedTasks.length} gepland vandaag
             </span>
             <NewTaskTriggerButton
@@ -90,11 +88,11 @@ export function DailyView({
         </div>
 
         {todayPlannedTasks.length === 0 ? (
-          <p className="mt-5 rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-800">
+          <p className="mt-3 sm:mt-5 rounded-xl border border-dashed border-slate-200 bg-white/70 p-4 sm:p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/50">
             Geen taken gepland voor vandaag.
           </p>
         ) : (
-          <div className="mt-5 space-y-3">
+          <div className="mt-3 sm:mt-5 space-y-2 sm:space-y-3">
             {todayPlannedTasks.map((t) => (
               <DailyChecklistCard
                 key={`today-planned-${t.id}`}
@@ -119,7 +117,7 @@ export function OverdueView({
   taskCardProps
 }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <section className="border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold">Overdue taken ({overdueTasks.length})</h2>
@@ -150,9 +148,15 @@ export function OverdueView({
           Geen overdue taken. Alles loopt op schema!
         </p>
       ) : (
-        <div className="mt-5 space-y-2.5">
+        <div className="mt-4 sm:mt-5 space-y-2 sm:space-y-2.5">
           {overdueTasks.map((t) => (
-            <TaskCard key={t.id} task={t} showScheduleActions {...taskCardProps} />
+            <TaskCard
+              key={t.id}
+              task={t}
+              listKind="overdue"
+              showScheduleActions
+              {...taskCardProps}
+            />
           ))}
         </div>
       )}
@@ -162,7 +166,7 @@ export function OverdueView({
 
 export function LogbookView({ logbookEntriesByDate, activeProject, todayStr }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <section className="border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900">
       <h2 className="text-lg font-bold">Logboek — Voltooide taken</h2>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
         Chronologisch overzicht van wanneer taken zijn afgerond, inclusief herhaalde taken.
@@ -245,8 +249,8 @@ export function AllTasksView({
   taskCardProps
 }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex items-start justify-between gap-3">
+    <section className="border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold">Alle taken ({allTasksList.length})</h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -401,11 +405,13 @@ export function AllTasksView({
             : "Geen openstaande taken gevonden."}
         </p>
       ) : (
-        <div className="mt-4 space-y-2.5">
+        <div className="mt-3.5 sm:mt-4 space-y-2 sm:space-y-2.5">
           {allTasksList.map((t) => (
             <TaskCard
               key={t.id + (t.status === "done" ? "-done" : "")}
               task={t}
+              listKind="all"
+              isCompletedEntry={allTasksFilter === "done"}
               showScheduleActions={allTasksFilter !== "done"}
               {...taskCardProps}
             />
