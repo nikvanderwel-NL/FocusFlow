@@ -18,7 +18,7 @@ const DEFAULT_INVOICE_DEFAULTS = {
   presetLines: [
     { id: "preset-zaalhuur", subject: "Zaalhuur", quantity: 1, total: 0 },
     { id: "preset-consumpties", subject: "Consumpties", quantity: 1, total: 0 },
-    { id: "preset-bardienst", subject: "Vergoeding bardienst", quantity: 1, total: 0 }
+    { id: "preset-bardienst", subject: "Vergoeding Bardienst", quantity: 1, total: 0 }
   ]
 };
 
@@ -35,7 +35,10 @@ function normalizeLineItem(line, idx = 0) {
 
 function normalizeInvoiceDefaults(raw) {
   const base = raw && typeof raw === "object" ? raw : {};
-  const rawLines = Array.isArray(base.presetLines) ? base.presetLines : [];
+  const rawLines =
+    base.presetLinesCustomized === true && Array.isArray(base.presetLines)
+      ? base.presetLines
+      : [];
   return {
     senderName:
       typeof base.senderName === "string" && base.senderName.trim()
@@ -78,6 +81,7 @@ function normalizeInvoiceDefaults(raw) {
       typeof base.sponsorLabel === "string" && base.sponsorLabel.trim()
         ? base.sponsorLabel
         : DEFAULT_INVOICE_DEFAULTS.sponsorLabel,
+    presetLinesCustomized: Boolean(base.presetLinesCustomized),
     presetLines: (rawLines.length > 0 ? rawLines : DEFAULT_INVOICE_DEFAULTS.presetLines).map(
       (l, idx) => normalizeLineItem(l, idx)
     )
@@ -217,7 +221,7 @@ function buildEmptyDraft(todayStr, defaults, invoices = []) {
       : [
           normalizeLineItem({ subject: "Zaalhuur", quantity: 1, total: 0 }, 0),
           normalizeLineItem({ subject: "Consumpties", quantity: 1, total: 0 }, 1),
-          normalizeLineItem({ subject: "Vergoeding bardienst", quantity: 1, total: 0 }, 2)
+          normalizeLineItem({ subject: "Vergoeding Bardienst", quantity: 1, total: 0 }, 2)
         ];
 
   return {
