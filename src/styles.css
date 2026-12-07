@@ -39,6 +39,21 @@
   margin: 0.15rem 0;
   line-height: 1.45;
 }
+.ff-notes-editor a {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.ff-notes-editor a:hover {
+  color: #1d4ed8;
+}
+.dark .ff-notes-editor a {
+  color: #38bdf8;
+}
+.dark .ff-notes-editor a:hover {
+  color: #7dd3fc;
+}
 .ff-notes-editor img {
   display: block;
   max-width: 100%;

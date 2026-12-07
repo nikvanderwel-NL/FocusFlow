@@ -14,7 +14,8 @@ import {
   formatDutchDate,
   formatDateTimeNL,
   markdownToEditorHtml,
-  hasMarkdownContent
+  hasMarkdownContent,
+  renderTextWithLinks
 } from "./dates-markdown.jsx";
 import { cloneValue } from "./storage-sync.js";
 import { IosSyncTaskBadge } from "./ios-sync.jsx";
@@ -132,7 +133,7 @@ export function TaskCard({
                   : "text-slate-900 dark:text-slate-100"
               }`}
             >
-              {task.title}
+              {renderTextWithLinks(task.title)}
             </span>
 
             <div className="-mt-0.5 flex shrink-0 items-center gap-1">
@@ -384,7 +385,7 @@ export function DailyChecklistCard({
                     : "text-slate-900 dark:text-slate-100"
                 }`}
               >
-                {task.title}
+                {renderTextWithLinks(task.title)}
               </span>
               {activeProject === "all" && (
                 <span

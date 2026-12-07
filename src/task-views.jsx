@@ -11,7 +11,8 @@ import {
   addDaysStr,
   formatDutchDate,
   formatFullDutchDate,
-  formatTimeOnlyNL
+  formatTimeOnlyNL,
+  renderTextWithLinks
 } from "./dates-markdown.jsx";
 import { ALL_TASKS_SORT_OPTIONS } from "./storage-sync.js";
 import { TaskCard, DailyChecklistCard, NewTaskTriggerButton } from "./task-cards.jsx";
@@ -188,7 +189,9 @@ export function LogbookView({ logbookEntriesByDate, activeProject, todayStr }) {
                       <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                         ✓
                       </span>
-                      <span className="font-medium">{item.title}</span>
+                      <span className="font-medium break-words">
+                        {renderTextWithLinks(item.title)}
+                      </span>
                       {activeProject === "all" && (
                         <span
                           className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${getProjectBadgeClasses(

@@ -146,6 +146,173 @@ function isSafeImageSrc(src) {
   }
 }
 
+export function resolveSafeLinkHref(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  const candidate = /^www\./i.test(trimmed) ? `https://${trimmed}` : trimmed;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      if (
+        !parsed.hostname ||
+        (!parsed.hostname.includes(".") && parsed.hostname !== "localhost")
+      ) {
+        return null;
+      }
+      return candidate;
+    }
+    if (parsed.protocol === "mailto:") {
+      return parsed.pathname && parsed.pathname.includes("@") ? candidate : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function splitTrailingUrlPunctuation(rawUrl) {
+  let url = rawUrl;
+  let trailing = "";
+  while (url.length > 0) {
+    const last = url[url.length - 1];
+    if (/[.,;:!?'"><]/.test(last)) {
+      trailing = last + trailing;
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (last === ")") {
+      const opens = (url.match(/\(/g) || []).length;
+      const closes = (url.match(/\)/g) || []).length;
+      if (closes > opens) {
+        trailing = last + trailing;
+        url = url.slice(0, -1);
+        continue;
+      }
+    }
+    if (last === "]") {
+      const opens = (url.match(/\[/g) || []).length;
+      const closes = (url.match(/\]/g) || []).length;
+      if (closes > opens) {
+        trailing = last + trailing;
+        url = url.slice(0, -1);
+        continue;
+      }
+    }
+    break;
+  }
+  return { url, trailing };
+}
+
+export function tokenizeInlineContent(
+  str = "",
+  { allowImages = false, collapseMarkdownLinks = true } = {}
+) {
+  if (!str) return [];
+  const tokens = [];
+  const pushText = (txt) => {
+    if (!txt) return;
+    const prev = tokens[tokens.length - 1];
+    if (prev && prev.type === "text") {
+      prev.text += txt;
+    } else {
+      tokens.push({ type: "text", text: txt });
+    }
+  };
+
+  const regex =
+    /!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(((?:https?:\/\/|www\.|mailto:)(?:[^()\s]|\([^()\s]*\))+)\)|((?:https?:\/\/|mailto:|www\.)[^\s<]+)/gi;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = regex.exec(str)) !== null) {
+    if (match.index > lastIndex) {
+      pushText(str.slice(lastIndex, match.index));
+    }
+
+    if (match[1] !== undefined || match[2] !== undefined) {
+      if (allowImages && isSafeImageSrc(match[2])) {
+        tokens.push({
+          type: "image",
+          alt: match[1] || "Afbeelding",
+          src: match[2]
+        });
+      } else {
+        pushText(match[0]);
+      }
+    } else if (match[3] !== undefined && match[4] !== undefined) {
+      const label = match[3];
+      const rawTarget = match[4];
+      const href = resolveSafeLinkHref(rawTarget);
+      if (href) {
+        if (collapseMarkdownLinks) {
+          tokens.push({ type: "link", label, href });
+        } else {
+          pushText(`[${label}](`);
+          tokens.push({ type: "link", label: rawTarget, href });
+          pushText(")");
+        }
+      } else {
+        pushText(match[0]);
+      }
+    } else if (match[5] !== undefined) {
+      const rawUrl = match[5];
+      const prevChar = match.index > 0 ? str[match.index - 1] : "";
+      if (/^www\./i.test(rawUrl) && /[a-zA-Z0-9@/_-]/.test(prevChar)) {
+        pushText(rawUrl);
+      } else {
+        const { url, trailing } = splitTrailingUrlPunctuation(rawUrl);
+        const href = resolveSafeLinkHref(url);
+        if (href) {
+          tokens.push({ type: "link", label: url, href });
+          if (trailing) pushText(trailing);
+        } else {
+          pushText(rawUrl);
+        }
+      }
+    }
+
+    lastIndex = regex.lastIndex;
+  }
+
+  if (lastIndex < str.length) {
+    pushText(str.slice(lastIndex));
+  }
+
+  return tokens;
+}
+
+export function renderTextWithLinks(text = "") {
+  if (!text) return text;
+  const tokens = tokenizeInlineContent(String(text), {
+    allowImages: false,
+    collapseMarkdownLinks: true
+  });
+  if (!tokens.some((t) => t.type === "link")) {
+    return text;
+  }
+  return tokens.map((token, idx) => {
+    if (token.type !== "link") {
+      return <React.Fragment key={idx}>{token.text}</React.Fragment>;
+    }
+    const isMailto = token.href.startsWith("mailto:");
+    return (
+      <a
+        key={idx}
+        href={token.href}
+        target={isMailto ? undefined : "_blank"}
+        rel={isMailto ? undefined : "noopener noreferrer"}
+        draggable={false}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        className="text-blue-600 underline decoration-blue-600/50 underline-offset-2 [overflow-wrap:anywhere] hover:text-blue-700 hover:decoration-blue-700 dark:text-sky-400 dark:decoration-sky-400/50 dark:hover:text-sky-300"
+      >
+        {token.label}
+      </a>
+    );
+  });
+}
+
 function escapeHtml(str) {
   return str
     .replace(/&/g, "&amp;")
@@ -154,7 +321,7 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-export function markdownToEditorHtml(mdText = "") {
+export function markdownToEditorHtml(mdText = "", { forEditor = false } = {}) {
   if (!mdText) return "";
   const lines = mdText.replace(/\r\n/g, "\n").split("\n");
   const htmlParts = [];
@@ -173,23 +340,30 @@ export function markdownToEditorHtml(mdText = "") {
   };
 
   const formatInline = (str) => {
-    const imgRegex = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
-    let result = "";
-    let lastIndex = 0;
-    let match;
-    while ((match = imgRegex.exec(str)) !== null) {
-      result += escapeHtml(str.slice(lastIndex, match.index));
-      const alt = escapeHtml(match[1] || "Afbeelding");
-      const url = match[2];
-      if (isSafeImageSrc(url)) {
-        result += `<img src="${escapeHtml(url)}" alt="${alt}" />`;
-      } else {
-        result += escapeHtml(match[0]);
-      }
-      lastIndex = imgRegex.lastIndex;
-    }
-    result += escapeHtml(str.slice(lastIndex));
-    return result;
+    const tokens = tokenizeInlineContent(str, {
+      allowImages: true,
+      collapseMarkdownLinks: !forEditor
+    });
+    return tokens
+      .map((token) => {
+        if (token.type === "image") {
+          return `<img src="${escapeHtml(token.src)}" alt="${escapeHtml(token.alt)}" />`;
+        }
+        if (token.type === "link") {
+          const isMailto = token.href.startsWith("mailto:");
+          const targetAttrs = isMailto
+            ? ""
+            : ' target="_blank" rel="noopener noreferrer"';
+          const editorTitle = forEditor
+            ? ' title="Ctrl+klik (of Cmd+klik) om link te openen"'
+            : "";
+          return `<a href="${escapeHtml(token.href)}"${targetAttrs}${editorTitle}>${escapeHtml(
+            token.label
+          )}</a>`;
+        }
+        return escapeHtml(token.text);
+      })
+      .join("");
   };
 
   for (const rawLine of lines) {
@@ -352,7 +526,7 @@ export function DirectMarkdownEditor({ value, onChange, onSaveShortcut }) {
     const el = editorRef.current;
     if (!el) return;
     if (value !== lastValueRef.current) {
-      el.innerHTML = markdownToEditorHtml(value || "");
+      el.innerHTML = markdownToEditorHtml(value || "", { forEditor: true });
       lastValueRef.current = value || "";
     }
   }, [value]);
@@ -363,6 +537,31 @@ export function DirectMarkdownEditor({ value, onChange, onSaveShortcut }) {
     const nextMd = editorElementToMarkdown(el);
     lastValueRef.current = nextMd;
     onChange(nextMd);
+  };
+
+  const handleBlur = () => {
+    const el = editorRef.current;
+    if (!el) return;
+    const nextMd = editorElementToMarkdown(el);
+    lastValueRef.current = nextMd;
+    onChange(nextMd);
+    el.innerHTML = markdownToEditorHtml(nextMd, { forEditor: true });
+  };
+
+  const handleEditorClick = (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const el = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+    const anchor = el?.closest?.("a[href]");
+    if (!anchor) return;
+    const safeHref = resolveSafeLinkHref(anchor.getAttribute("href") || "");
+    if (!safeHref) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (safeHref.startsWith("mailto:")) {
+      window.location.href = safeHref;
+    } else {
+      window.open(safeHref, "_blank", "noopener,noreferrer");
+    }
   };
 
   const applyInlineMarkdownPattern = (el) => {
@@ -488,6 +687,8 @@ export function DirectMarkdownEditor({ value, onChange, onSaveShortcut }) {
       contentEditable
       suppressContentEditableWarning
       onInput={syncFromDom}
+      onBlur={handleBlur}
+      onClick={handleEditorClick}
       onPaste={handlePaste}
       onKeyDown={handleKeyDown}
       data-placeholder="Typ notities, gebruik # voor koppen, - of 1. voor lijsten en plak plaatjes direct..."
