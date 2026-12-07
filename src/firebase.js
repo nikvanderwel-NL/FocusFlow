@@ -8,6 +8,7 @@ import {
   onAuthStateChanged
 } from "firebase/auth";
 import {
+  initializeFirestore,
   getFirestore,
   doc,
   getDoc,
@@ -26,7 +27,14 @@ export const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+
+let firestoreDb;
+try {
+  firestoreDb = initializeFirestore(app, { ignoreUndefinedProperties: true });
+} catch {
+  firestoreDb = getFirestore(app);
+}
+export const db = firestoreDb;
 export const googleProvider = new GoogleAuthProvider();
 
 export const FocusFlowFirebase = {

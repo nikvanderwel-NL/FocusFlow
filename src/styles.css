@@ -71,11 +71,13 @@
   pointer-events: none;
 }
 
-html,
-body {
+html {
   overscroll-behavior-y: contain;
   touch-action: manipulation;
-  overflow-x: hidden;
+}
+
+body {
+  overflow-x: clip;
 }
 
 .no-scrollbar::-webkit-scrollbar {

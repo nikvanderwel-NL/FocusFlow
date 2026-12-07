@@ -179,21 +179,42 @@ export function cloneValue(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+export function stripUndefinedDeep(value) {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item));
+  }
+  if (value && typeof value === "object") {
+    const clean = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        clean[k] = stripUndefinedDeep(v);
+      }
+    }
+    return clean;
+  }
+  return value;
+}
+
 export function normalizeTask(task, fallbackIndex = 0) {
+  const cleanTask = stripUndefinedDeep(task && typeof task === "object" ? task : {});
   const hasNumericOrder =
-    typeof task?.backlogOrder === "number" && Number.isFinite(task.backlogOrder);
+    typeof cleanTask.backlogOrder === "number" && Number.isFinite(cleanTask.backlogOrder);
   const safeFallback =
     typeof fallbackIndex === "number" && Number.isFinite(fallbackIndex)
       ? fallbackIndex + 1
       : 1;
-  return normalizeTaskIosSync({
-    ...task,
-    project: task.project || "werk",
-    daily: Boolean(task.daily),
-    dailyNote: task.dailyNote || "",
-    backlogOrder: hasNumericOrder ? task.backlogOrder : safeFallback,
-    recurrenceBaseDate: task.recurrenceBaseDate || task.targetDate || null
-  });
+  return stripUndefinedDeep(
+    normalizeTaskIosSync({
+      ...cleanTask,
+      project: cleanTask.project || "werk",
+      daily: Boolean(cleanTask.daily),
+      dailyNote: cleanTask.dailyNote || "",
+      backlogOrder: hasNumericOrder ? cleanTask.backlogOrder : safeFallback,
+      recurrenceBaseDate: cleanTask.recurrenceBaseDate || cleanTask.targetDate || null
+    })
+  );
 }
 
 export function getNextTopBacklogOrder(tasks = []) {

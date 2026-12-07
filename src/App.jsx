@@ -43,6 +43,7 @@ import {
   markPendingSync,
   clearPendingSync,
   cloneValue,
+  stripUndefinedDeep,
   normalizeTask,
   normalizeNewTaskDraft,
   INITIAL_TASKS
@@ -820,15 +821,15 @@ export default function App() {
     try {
       setSyncStatus("Opslaan...");
       const userDocRef = doc(db, "focusflow_users", targetUid);
-      const payload = {
+      const payload = stripUndefinedDeep({
         tasks: nextTasks,
         updatedAt: new Date().toISOString(),
         ownerEmail: activeUser.email || null
-      };
-      if (Array.isArray(nextFeedback)) payload.feedback = nextFeedback;
-      if (Array.isArray(nextInvoices)) payload.invoices = nextInvoices;
+      });
+      if (Array.isArray(nextFeedback)) payload.feedback = stripUndefinedDeep(nextFeedback);
+      if (Array.isArray(nextInvoices)) payload.invoices = stripUndefinedDeep(nextInvoices);
       if (nextInvoiceDefaults && typeof nextInvoiceDefaults === "object") {
-        payload.invoiceDefaults = nextInvoiceDefaults;
+        payload.invoiceDefaults = stripUndefinedDeep(nextInvoiceDefaults);
       }
       await setDoc(userDocRef, payload, { merge: true });
       const fieldsToClear = syncedFields.filter(
@@ -1559,6 +1560,7 @@ export default function App() {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("blur", onWindowBlur);
       pointerDragCleanupRef.current = null;
     };
 
@@ -1598,10 +1600,15 @@ export default function App() {
       finishDrag(false);
     };
 
+    const onWindowBlur = () => {
+      finishDrag(false);
+    };
+
     pointerDragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onPointerMove, { passive: false });
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("blur", onWindowBlur);
   }, []);
 
   const projectTasks = useMemo(() => {
@@ -1693,6 +1700,9 @@ export default function App() {
           if (t.id !== editingTask.id) return t;
           const nextStatus = editingTask.status || "todo";
           const transitionedToDone = t.status !== "done" && nextStatus === "done";
+          const nextCompletedAt = transitionedToDone
+            ? nowIso
+            : t.completedAt || null;
           return iosSync.decorateEditedTask(
             t,
             {
@@ -1705,7 +1715,7 @@ export default function App() {
               daily: Boolean(editingTask.daily),
               dailyNote: editingTask.dailyNote || "",
               status: nextStatus,
-              completedAt: transitionedToDone ? nowIso : t.completedAt,
+              ...(nextCompletedAt ? { completedAt: nextCompletedAt } : {}),
               recurrence: editingTask.recurrence || {
                 type: "none",
                 interval: 1,

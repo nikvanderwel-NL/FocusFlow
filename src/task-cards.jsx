@@ -260,7 +260,7 @@ export function TaskCard({
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs empty:hidden">
             {activeProject === "all" && (
               <span
                 className={`inline-flex items-center rounded-md px-2 py-0.5 font-medium ${getProjectBadgeClasses(
@@ -300,13 +300,6 @@ export function TaskCard({
                 >
                   {formatRecurrenceLabel(task.recurrence)}
                 </span>
-              </span>
-            )}
-
-            {isDaily && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                <DailySunIcon active className="h-3 w-3" />
-                <span>Daily</span>
               </span>
             )}
 
