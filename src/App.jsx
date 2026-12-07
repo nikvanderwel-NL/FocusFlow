@@ -258,7 +258,8 @@ export default function App() {
     fbReady,
     user,
     showToast,
-    setEditingTask
+    setEditingTask,
+    setUndoStack
   });
 
   useEffect(() => {
