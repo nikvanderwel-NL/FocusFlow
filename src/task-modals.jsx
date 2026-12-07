@@ -341,6 +341,8 @@ export function EditTaskModal({
           <button
             type="button"
             onClick={onCloseWithoutSave}
+            aria-label="Sluiten"
+            title="Sluiten (Esc)"
             className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             ✕
@@ -562,9 +564,6 @@ export function EditTaskModal({
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
                 Notities
               </label>
-              <span className="text-[11px] text-slate-400">
-                Ctrl/Cmd+Enter om op te slaan
-              </span>
             </div>
             <DirectMarkdownEditor
               value={editingTask.notes || ""}
@@ -576,20 +575,25 @@ export function EditTaskModal({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={onCloseWithoutSave}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
-          >
-            Annuleren
-          </button>
-          <button
-            type="submit"
-            className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${accent.primaryBtn}`}
-          >
-            Opslaan
-          </button>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-6 py-3.5 dark:border-slate-800 dark:bg-slate-950">
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            Ctrl+Enter • Esc
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onCloseWithoutSave}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+            >
+              Annuleren
+            </button>
+            <button
+              type="submit"
+              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${accent.primaryBtn}`}
+            >
+              Opslaan
+            </button>
+          </div>
         </div>
       </form>
     </div>

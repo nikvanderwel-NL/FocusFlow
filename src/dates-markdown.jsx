@@ -470,8 +470,9 @@ export function DirectMarkdownEditor({ value, onChange, onSaveShortcut }) {
   };
 
   const handleKeyDown = (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "Enter") {
       e.preventDefault();
+      e.stopPropagation();
       syncFromDom();
       onSaveShortcut?.();
       return;

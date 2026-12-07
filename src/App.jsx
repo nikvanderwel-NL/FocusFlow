@@ -340,6 +340,22 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    if (!editingTask) return;
+    function handleEditTaskShortcut(e) {
+      if (feedbackModalOpen || feedbackListModalOpen) return;
+      if (e.defaultPrevented) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "Enter") {
+        e.preventDefault();
+        if (editFormRef.current?.requestSubmit) {
+          editFormRef.current.requestSubmit();
+        }
+      }
+    }
+    window.addEventListener("keydown", handleEditTaskShortcut);
+    return () => window.removeEventListener("keydown", handleEditTaskShortcut);
+  }, [Boolean(editingTask), feedbackModalOpen, feedbackListModalOpen]);
+
+  useEffect(() => {
     if (!newTaskModalOpen) return;
     function handleNewTaskShortcut(e) {
       if (

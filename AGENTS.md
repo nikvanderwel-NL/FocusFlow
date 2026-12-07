@@ -64,6 +64,7 @@ Voordat je code schrijft, aanpast of oplevert, **moet** je deze regels volgen:
   - *Uitzondering — Nieuwe taak:* sluiten via `Escape` of naast de pop-up klikken bewaart niet-lege invoer bewust als **concept (draft)** in `localStorage`, zichtbaar met een *Concept*-label. Alleen de resetknop in de modal of `Ctrl+Shift+Backspace` maakt het concept leeg naar de standaardwaarden.
 - **Sneltoetsen & snelle interacties:**
   - `n` opent vanuit elk scherm (buiten invoervelden/modals) *Nieuwe taak* met datum/Daily passend bij de huidige weergave; binnen *Nieuwe taak* werken `Ctrl+Enter` (toevoegen & sluiten), `Ctrl+Shift+Enter` (toevoegen & openhouden) en `Ctrl+Shift+Backspace` (concept wissen).
+  - Binnen *Taak bewerken* slaat `Ctrl+Enter` (of `Cmd+Enter`) vanuit elk veld direct op en sluit `Escape` het venster zonder wijzigingen op te slaan.
   - `Ctrl+Shift+F` (of `Cmd+Shift+F`) opent overal *Feedback geven*.
   - **Dubbelklik** op een taakkaart opent *Taak bewerken*; dubbelklik op een factuur opent het *Factuurvoorbeeld*.
 - **Taakkaarten & herhaling:**
