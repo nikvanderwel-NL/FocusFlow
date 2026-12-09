@@ -262,6 +262,40 @@ export function reorderTasksById(
   }));
 }
 
+export function moveTaskToListEdge(allTasks = [], taskId, visibleTaskIds = [], edge = "top") {
+  if (
+    !Array.isArray(allTasks) ||
+    !taskId ||
+    !Array.isArray(visibleTaskIds) ||
+    visibleTaskIds.length < 2
+  ) {
+    return allTasks;
+  }
+  const uniqueVisibleIds = Array.from(new Set(visibleTaskIds.filter(Boolean)));
+  const visibleSet = new Set(uniqueVisibleIds);
+  if (!visibleSet.has(taskId)) return allTasks;
+
+  const visibleOthers = uniqueVisibleIds.filter((id) => id !== taskId);
+  if (visibleOthers.length === 0) return allTasks;
+
+  const ordered = [...allTasks].sort(compareByBacklogOrder);
+  const byId = new Map(ordered.map((t) => [t.id, t]));
+  const desiredVisibleOrder =
+    edge === "bottom" ? [...visibleOthers, taskId] : [taskId, ...visibleOthers];
+
+  let cursor = 0;
+  const rebuilt = ordered.map((t) => {
+    if (!visibleSet.has(t.id)) return t;
+    const nextId = desiredVisibleOrder[cursor++];
+    return byId.get(nextId) || t;
+  });
+
+  return rebuilt.map((t, idx) => ({
+    ...t,
+    backlogOrder: idx + 1
+  }));
+}
+
 export function normalizeNewTaskDraft(raw) {
   if (!raw || typeof raw !== "object") return null;
   const title = typeof raw.title === "string" ? raw.title : "";

@@ -418,6 +418,63 @@ export function DragGripIcon({ className = "h-4 w-4" }) {
   );
 }
 
+export function MoveVerticalIcon({ className = "h-4 w-4" }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M8 6l4-4 4 4" />
+      <path d="M12 2v20" />
+      <path d="M8 18l4 4 4-4" />
+    </svg>
+  );
+}
+
+export function ArrowUpToLineIcon({ className = "h-3.5 w-3.5" }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 4h14" />
+      <path d="M12 8v12" />
+      <path d="M7 13l5-5 5 5" />
+    </svg>
+  );
+}
+
+export function ArrowDownToLineIcon({ className = "h-3.5 w-3.5" }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 20h14" />
+      <path d="M12 4v12" />
+      <path d="M7 11l5 5 5-5" />
+    </svg>
+  );
+}
+
 export const FocusFlowUI = {
   PROJECTS,
   getAccentClasses,
@@ -440,5 +497,8 @@ export const FocusFlowUI = {
   RepeatIcon,
   ResetDefaultIcon,
   ArchiveBoxIcon,
-  DragGripIcon
+  DragGripIcon,
+  MoveVerticalIcon,
+  ArrowUpToLineIcon,
+  ArrowDownToLineIcon
 };

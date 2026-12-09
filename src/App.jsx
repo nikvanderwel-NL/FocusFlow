@@ -36,6 +36,7 @@ import {
   compareByBacklogOrder,
   getNextTopBacklogOrder,
   reorderTasksById,
+  moveTaskToListEdge,
   sortTasksList,
   readJsonStorage,
   writeJsonStorage,
@@ -162,6 +163,7 @@ export default function App() {
   const [editingTask, setEditingTask] = useState(null);
   const [expandedHistoryIds, setExpandedHistoryIds] = useState({});
   const [expandedNotesIds, setExpandedNotesIds] = useState({});
+  const [openMoveMenuKey, setOpenMoveMenuKey] = useState(null);
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverTarget, setDragOverTarget] = useState(null);
   const [dragOverTaskInfo, setDragOverTaskInfo] = useState(null);
@@ -1390,6 +1392,28 @@ export default function App() {
     }
   }
 
+  function handleMoveTaskToListEdge(taskId, visibleTaskIds = [], edge = "top", listKind = "") {
+    if (!taskId || !Array.isArray(visibleTaskIds) || visibleTaskIds.length < 2) return;
+    const currentTasks = tasksRef.current || [];
+    const targetTask = currentTasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
+
+    if (listKind === "backlog" && backlogSort !== "manual") {
+      setBacklogSort("manual");
+    } else if (listKind === "all" && allTasksSort !== "manual") {
+      setAllTasksSort("manual");
+    }
+
+    commitTasksChange(
+      (prev) => moveTaskToListEdge(prev, taskId, visibleTaskIds, edge),
+      `${edge === "bottom" ? "Onderaan" : "Bovenaan"} geplaatst: "${targetTask.title}"`
+    );
+    showToast(
+      edge === "bottom" ? "Taak helemaal onderaan geplaatst" : "Taak helemaal bovenaan geplaatst",
+      true
+    );
+  }
+
   function handleReorderTaskDrop(
     draggedId,
     targetId,
@@ -1974,6 +1998,9 @@ export default function App() {
     iosSync,
     expandedHistoryIds,
     expandedNotesIds,
+    openMoveMenuKey,
+    setOpenMoveMenuKey,
+    onMoveTaskToListEdge: handleMoveTaskToListEdge,
     draggedTaskId,
     dragOverTaskInfo,
     setDraggedTaskId,
@@ -1995,6 +2022,9 @@ export default function App() {
     todayStr,
     accent,
     expandedNotesIds,
+    openMoveMenuKey,
+    setOpenMoveMenuKey,
+    onMoveTaskToListEdge: handleMoveTaskToListEdge,
     draggedTaskId,
     dragOverTaskInfo,
     setDraggedTaskId,
@@ -2010,8 +2040,15 @@ export default function App() {
     onDailyNoteBlur: handleDailyNoteBlur
   };
 
+  const overdueTaskIds = useMemo(() => overdueTasks.map((t) => t.id), [overdueTasks]);
+  const selectedDateTodoTaskIds = useMemo(
+    () => selectedDateTodoTasks.map((t) => t.id),
+    [selectedDateTodoTasks]
+  );
+  const backlogTaskIds = useMemo(() => backlogTasks.map((t) => t.id), [backlogTasks]);
+
   return (
-    <div className="min-h-screen pb-24">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip pb-24">
       {(pullDistance > 0 || isPullRefreshing) && (
         <div
           className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center transition-transform duration-150"
@@ -2048,7 +2085,7 @@ export default function App() {
         <div className="mx-auto max-w-7xl px-2.5 py-2 space-y-2 sm:px-4 sm:py-3 sm:space-y-2.5">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 sm:pb-2.5 dark:border-slate-800">
             <div
-              className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex-wrap sm:gap-1.5"
+              className="no-scrollbar ff-scroll-x flex min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex-wrap sm:gap-1.5"
               role="group"
               aria-label="Projecten"
             >
@@ -2309,7 +2346,7 @@ export default function App() {
                 )}
               </div>
 
-              <nav className="no-scrollbar flex min-w-0 flex-nowrap items-center overflow-x-auto whitespace-nowrap rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-slate-800">
+              <nav className="no-scrollbar ff-scroll-x flex min-w-0 flex-nowrap items-center overflow-x-auto whitespace-nowrap rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-slate-800">
                 {navTabs.map((tab) => (
                   <button
                     key={tab.id}
@@ -2358,7 +2395,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="mx-auto max-w-7xl px-2.5 pt-2.5 sm:px-4 sm:pt-5">
+      <main className="mx-auto w-full max-w-7xl px-2.5 pt-2.5 sm:px-4 sm:pt-5">
         {viewMode === "invoices" && activeProject === "verburch" && (
           <FocusFlowInvoicesSection
             invoices={invoices}
@@ -2434,7 +2471,7 @@ export default function App() {
           >
             {(viewMode === "split" || viewMode === "day") && (
               <section
-                className={`border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900 ${
+                className={`min-w-0 border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900 ${
                   viewMode === "split" ? "lg:col-span-7" : ""
                 }`}
               >
@@ -2505,11 +2542,13 @@ export default function App() {
                       </button>
                     </div>
                     <div className="space-y-2">
-                      {overdueTasks.map((t) => (
+                      {overdueTasks.map((t, idx) => (
                         <TaskCard
                           key={t.id}
                           task={t}
                           listKind="overdue"
+                          listTaskIds={overdueTaskIds}
+                          taskIndex={idx}
                           showScheduleActions
                           {...sharedTaskCardProps}
                         />
@@ -2551,7 +2590,7 @@ export default function App() {
                                 setDraggedTaskId(null);
                               }
                             }}
-                            className={`flex flex-col items-center rounded-xl border p-1.5 sm:p-2 text-center transition ${
+                            className={`flex min-w-0 flex-col items-center rounded-xl border p-1 sm:p-2 text-center transition ${
                               isSelected
                                 ? accent.selectedDay
                                 : dragOverTarget === dStr
@@ -2589,12 +2628,14 @@ export default function App() {
                           {formatDutchDate(selectedDate, todayStr).toLowerCase()}.
                         </div>
                       ) : (
-                        selectedDateTodoTasks.map((t) => (
+                        selectedDateTodoTasks.map((t, idx) => (
                           <TaskCard
                             key={t.id}
                             task={t}
                             listKind="day"
                             listDate={selectedDate}
+                            listTaskIds={selectedDateTodoTaskIds}
+                            taskIndex={idx}
                             showScheduleActions
                             {...sharedTaskCardProps}
                           />
@@ -2643,6 +2684,7 @@ export default function App() {
                       const dayItems = filteredTasks
                         .filter((t) => t.status === "todo" && t.targetDate === dStr)
                         .sort(compareByBacklogOrder);
+                      const dayItemIds = dayItems.map((t) => t.id);
                       return (
                         <div
                           key={dStr}
@@ -2687,12 +2729,14 @@ export default function App() {
                             <p className="text-xs text-slate-400">Geen taken gepland.</p>
                           ) : (
                             <div className="space-y-2">
-                              {dayItems.map((t) => (
+                              {dayItems.map((t, idx) => (
                                 <TaskCard
                                   key={t.id}
                                   task={t}
                                   listKind="day"
                                   listDate={dStr}
+                                  listTaskIds={dayItemIds}
+                                  taskIndex={idx}
                                   showScheduleActions
                                   {...sharedTaskCardProps}
                                 />
@@ -2723,7 +2767,7 @@ export default function App() {
                     setDraggedTaskId(null);
                   }
                 }}
-                className={`transition sm:rounded-2xl sm:border sm:p-5 sm:shadow-sm ${
+                className={`min-w-0 transition sm:rounded-2xl sm:border sm:p-5 sm:shadow-sm ${
                   dragOverTarget === "backlog"
                     ? "rounded-xl border border-slate-400 bg-slate-100/60 p-2 dark:bg-slate-800/40"
                     : "border-0 bg-transparent p-0 shadow-none sm:border-slate-200 sm:bg-white dark:sm:border-slate-800 dark:sm:bg-slate-900"
@@ -2876,12 +2920,14 @@ export default function App() {
                       Geen taken in de backlog voor dit filter.
                     </div>
                   ) : (
-                    backlogTasks.map((t) => (
+                    backlogTasks.map((t, idx) => (
                       <TaskCard
                         key={t.id}
                         task={t}
                         listKind="backlog"
                         listDate={null}
+                        listTaskIds={backlogTaskIds}
+                        taskIndex={idx}
                         showScheduleActions
                         {...sharedTaskCardProps}
                       />
@@ -2978,7 +3024,7 @@ export default function App() {
       <IosSyncSettingsModal controller={iosSync} accent={accent} />
 
       {toast && (
-        <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900">
+        <div className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900">
           <span>{toast.message}</span>
           {toast.canUndo && (
             <button

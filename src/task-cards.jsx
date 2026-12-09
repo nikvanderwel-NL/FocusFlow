@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   getProjectBadgeClasses,
   getProjectLabel,
@@ -7,7 +7,10 @@ import {
   DeleteTrashIcon,
   RepeatIcon,
   ArchiveBoxIcon,
-  DragGripIcon
+  DragGripIcon,
+  MoveVerticalIcon,
+  ArrowUpToLineIcon,
+  ArrowDownToLineIcon
 } from "./ui-icons.jsx";
 import {
   toDateStr,
@@ -25,7 +28,196 @@ import { IosSyncTaskBadge } from "./ios-sync.jsx";
 function isInteractiveCardChild(e) {
   const el = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
   return Boolean(
-    el && el.closest("button, a, input, select, textarea, label, .ff-notes-editor")
+    el &&
+      el.closest(
+        "button, a, input, select, textarea, label, .ff-notes-editor, [data-no-double-tap]"
+      )
+  );
+}
+
+function useCardDoubleActivate(itemKey, onActivate) {
+  const pointerDownRef = useRef(null);
+  const lastTapRef = useRef(null);
+  const lastDoubleTapAtRef = useRef(0);
+
+  const onPointerDown = (e) => {
+    if (e.pointerType !== "touch" && e.pointerType !== "pen") {
+      pointerDownRef.current = null;
+      return;
+    }
+    if (isInteractiveCardChild(e)) {
+      pointerDownRef.current = null;
+      lastTapRef.current = null;
+      return;
+    }
+    pointerDownRef.current = {
+      key: itemKey,
+      type: e.pointerType,
+      x: e.clientX,
+      y: e.clientY,
+      scrollY: window.scrollY || 0,
+      time: Date.now()
+    };
+  };
+
+  const onClick = (e) => {
+    if (isInteractiveCardChild(e)) {
+      lastTapRef.current = null;
+      return;
+    }
+    const p = pointerDownRef.current;
+    pointerDownRef.current = null;
+    if (!p || p.key !== itemKey || (p.type !== "touch" && p.type !== "pen")) return;
+
+    const now = Date.now();
+    const curScrollY = window.scrollY || 0;
+    if (
+      now - p.time > 450 ||
+      Math.abs(curScrollY - p.scrollY) > 10 ||
+      Math.hypot(e.clientX - p.x, e.clientY - p.y) > 24
+    ) {
+      lastTapRef.current = null;
+      return;
+    }
+
+    const prev = lastTapRef.current;
+    if (
+      prev &&
+      prev.key === itemKey &&
+      now - prev.time <= 380 &&
+      Math.abs(curScrollY - prev.scrollY) <= 14 &&
+      Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 48
+    ) {
+      lastTapRef.current = null;
+      lastDoubleTapAtRef.current = now;
+      window.getSelection?.()?.removeAllRanges?.();
+      onActivate();
+      return;
+    }
+
+    lastTapRef.current = {
+      key: itemKey,
+      x: e.clientX,
+      y: e.clientY,
+      scrollY: curScrollY,
+      time: now
+    };
+  };
+
+  const onDoubleClick = (e) => {
+    if (Date.now() - lastDoubleTapAtRef.current < 500) return;
+    if (isInteractiveCardChild(e)) return;
+    window.getSelection?.()?.removeAllRanges?.();
+    onActivate();
+  };
+
+  return { onPointerDown, onClick, onDoubleClick };
+}
+
+function TaskMoveMenu({
+  isOpen,
+  onToggle,
+  onClose,
+  isFirst,
+  isLast,
+  listLength,
+  onMoveTop,
+  onMoveBottom,
+  accent
+}) {
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleOutside(e) {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        onClose();
+      }
+    }
+    function handleKeyDown(e) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    }
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  const openUpward = isLast && listLength > 2;
+  const disableTop = listLength <= 1 || isFirst;
+  const disableBottom = listLength <= 1 || isLast;
+
+  return (
+    <div ref={containerRef} data-no-double-tap="true" className="relative">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        aria-label="Verplaats in lijst"
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        title="Verplaats naar boven of onderen"
+        className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+          isOpen
+            ? `${accent?.badge || "bg-slate-100 text-slate-900"} border-transparent`
+            : "border-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+        }`}
+      >
+        <MoveVerticalIcon className="h-4 w-4" />
+      </button>
+
+      {isOpen && (
+        <div
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+          className={`absolute right-0 z-40 w-44 rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900 ${
+            openUpward ? "bottom-full mb-1.5" : "top-full mt-1.5"
+          }`}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            disabled={disableTop}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!disableTop) onMoveTop();
+            }}
+            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition ${
+              disableTop
+                ? "cursor-not-allowed text-slate-400 opacity-50 dark:text-slate-600"
+                : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            }`}
+          >
+            <ArrowUpToLineIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>Helemaal bovenaan</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={disableBottom}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!disableBottom) onMoveBottom();
+            }}
+            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition ${
+              disableBottom
+                ? "cursor-not-allowed text-slate-400 opacity-50 dark:text-slate-600"
+                : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            }`}
+          >
+            <ArrowDownToLineIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>Helemaal onderaan</span>
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -53,6 +245,11 @@ export function TaskCard({
   isCompletedEntry = false,
   listKind = "",
   listDate,
+  listTaskIds = [],
+  taskIndex = -1,
+  openMoveMenuKey,
+  setOpenMoveMenuKey,
+  onMoveTaskToListEdge,
   activeProject,
   todayStr,
   accent,
@@ -83,6 +280,13 @@ export function TaskCard({
   const isDaily = Boolean(task.daily);
   const rawListDate =
     listDate === undefined ? "" : listDate === null ? "__backlog__" : String(listDate);
+  const moveMenuKey = `task-${listKind}-${rawListDate}-${task.id}`;
+  const isMoveMenuOpen = Boolean(!isCompletedEntry && openMoveMenuKey === moveMenuKey);
+  const listLength = Array.isArray(listTaskIds) ? listTaskIds.length : 0;
+  const resolvedIndex =
+    taskIndex >= 0 ? taskIndex : Array.isArray(listTaskIds) ? listTaskIds.indexOf(task.id) : -1;
+  const isFirstInList = resolvedIndex <= 0;
+  const isLastInList = listLength > 0 && resolvedIndex === listLength - 1;
   const isDropTarget = Boolean(
     !isCompletedEntry &&
       dragOverTaskInfo &&
@@ -93,11 +297,9 @@ export function TaskCard({
   const isDropBefore = isDropTarget && dragOverTaskInfo.position === "before";
   const isDropAfter = isDropTarget && dragOverTaskInfo.position === "after";
 
-  function handleDoubleClick(e) {
-    if (isInteractiveCardChild(e)) return;
-    window.getSelection?.()?.removeAllRanges?.();
+  const doubleActivateHandlers = useCardDoubleActivate(task.id, () => {
     setEditingTask(cloneValue(task));
-  }
+  });
 
   return (
     <div
@@ -151,8 +353,10 @@ export function TaskCard({
         setDragOverTarget?.(null);
         setDragOverTaskInfo?.(null);
       }}
-      onDoubleClick={handleDoubleClick}
+      {...doubleActivateHandlers}
       className={`group relative rounded-xl border p-2.5 sm:p-3.5 transition ${
+        isMoveMenuOpen ? "z-30" : ""
+      } ${
         isDone
           ? "border-slate-200/80 bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/50"
           : `border-slate-200 bg-white ${accent.borderHover} dark:border-slate-800 dark:bg-slate-900`
@@ -215,7 +419,7 @@ export function TaskCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <span
-              className={`min-w-0 flex-1 break-words pt-0.5 text-sm font-medium leading-5 ${
+              className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] pt-0.5 text-sm font-medium leading-5 ${
                 isDone
                   ? "line-through text-slate-400 dark:text-slate-500"
                   : "text-slate-900 dark:text-slate-100"
@@ -224,7 +428,30 @@ export function TaskCard({
               {renderTextWithLinks(task.title)}
             </span>
 
-            <div className="-mt-0.5 flex shrink-0 items-center gap-1">
+            <div className="-mt-0.5 flex shrink-0 items-center gap-0.5 sm:gap-1">
+              {!isCompletedEntry && typeof onMoveTaskToListEdge === "function" && (
+                <TaskMoveMenu
+                  isOpen={isMoveMenuOpen}
+                  onToggle={() =>
+                    setOpenMoveMenuKey?.((curr) => (curr === moveMenuKey ? null : moveMenuKey))
+                  }
+                  onClose={() =>
+                    setOpenMoveMenuKey?.((curr) => (curr === moveMenuKey ? null : curr))
+                  }
+                  isFirst={isFirstInList}
+                  isLast={isLastInList}
+                  listLength={listLength}
+                  onMoveTop={() => {
+                    onMoveTaskToListEdge(task.id, listTaskIds, "top", listKind);
+                    setOpenMoveMenuKey?.(null);
+                  }}
+                  onMoveBottom={() => {
+                    onMoveTaskToListEdge(task.id, listTaskIds, "bottom", listKind);
+                    setOpenMoveMenuKey?.(null);
+                  }}
+                  accent={accent}
+                />
+              )}
               <button
                 type="button"
                 onClick={() => onToggleDaily(task.id)}
@@ -391,6 +618,11 @@ export function TaskCard({
 export function DailyChecklistCard({
   task,
   sectionTag,
+  listTaskIds = [],
+  taskIndex = -1,
+  openMoveMenuKey,
+  setOpenMoveMenuKey,
+  onMoveTaskToListEdge,
   activeProject,
   todayStr,
   accent,
@@ -420,6 +652,13 @@ export function DailyChecklistCard({
   const isDone = task.status === "done" || isCompletedToday;
   const hasNotes = hasMarkdownContent(task.notes);
   const isNotesOpen = Boolean(expandedNotesIds[`daily-${sectionTag}-${task.id}`]);
+  const moveMenuKey = `daily-${sectionTag}-${task.id}`;
+  const isMoveMenuOpen = Boolean(openMoveMenuKey === moveMenuKey);
+  const listLength = Array.isArray(listTaskIds) ? listTaskIds.length : 0;
+  const resolvedIndex =
+    taskIndex >= 0 ? taskIndex : Array.isArray(listTaskIds) ? listTaskIds.indexOf(task.id) : -1;
+  const isFirstInList = resolvedIndex <= 0;
+  const isLastInList = listLength > 0 && resolvedIndex === listLength - 1;
   const isDropTarget = Boolean(
     dragOverTaskInfo &&
       dragOverTaskInfo.taskId === task.id &&
@@ -429,11 +668,9 @@ export function DailyChecklistCard({
   const isDropBefore = isDropTarget && dragOverTaskInfo.position === "before";
   const isDropAfter = isDropTarget && dragOverTaskInfo.position === "after";
 
-  function handleDoubleClick(e) {
-    if (isInteractiveCardChild(e)) return;
-    window.getSelection?.()?.removeAllRanges?.();
+  const doubleActivateHandlers = useCardDoubleActivate(`daily-${sectionTag}-${task.id}`, () => {
     setEditingTask(cloneValue(task));
-  }
+  });
 
   return (
     <div
@@ -486,8 +723,10 @@ export function DailyChecklistCard({
         setDragOverTarget?.(null);
         setDragOverTaskInfo?.(null);
       }}
-      onDoubleClick={handleDoubleClick}
+      {...doubleActivateHandlers}
       className={`relative rounded-xl border p-2.5 sm:p-3.5 transition ${
+        isMoveMenuOpen ? "z-30" : ""
+      } ${
         isDone
           ? "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20"
           : `border-slate-200 bg-white ${accent.borderHover} dark:border-slate-800 dark:bg-slate-900`
@@ -548,7 +787,7 @@ export function DailyChecklistCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 pt-0.5">
-              <span className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <span className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {renderTextWithLinks(task.title)}
               </span>
               {activeProject === "all" && (
@@ -576,7 +815,30 @@ export function DailyChecklistCard({
               )}
             </div>
 
-            <div className="-mt-0.5 flex shrink-0 items-center gap-1">
+            <div className="-mt-0.5 flex shrink-0 items-center gap-0.5 sm:gap-1">
+              {typeof onMoveTaskToListEdge === "function" && (
+                <TaskMoveMenu
+                  isOpen={isMoveMenuOpen}
+                  onToggle={() =>
+                    setOpenMoveMenuKey?.((curr) => (curr === moveMenuKey ? null : moveMenuKey))
+                  }
+                  onClose={() =>
+                    setOpenMoveMenuKey?.((curr) => (curr === moveMenuKey ? null : curr))
+                  }
+                  isFirst={isFirstInList}
+                  isLast={isLastInList}
+                  listLength={listLength}
+                  onMoveTop={() => {
+                    onMoveTaskToListEdge(task.id, listTaskIds, "top", "daily");
+                    setOpenMoveMenuKey?.(null);
+                  }}
+                  onMoveBottom={() => {
+                    onMoveTaskToListEdge(task.id, listTaskIds, "bottom", "daily");
+                    setOpenMoveMenuKey?.(null);
+                  }}
+                  accent={accent}
+                />
+              )}
               <button
                 type="button"
                 onClick={() => setEditingTask(cloneValue(task))}

@@ -24,24 +24,28 @@ export function resolveIosAppBaseUrl(customBaseUrl = "") {
 export function buildScriptableCode(
   bridgeToken = "",
   watchedLists = ["FocusFlow"],
-  customAppBaseUrl = ""
+  customAppBaseUrl = "",
+  defaultLinkPlacement = "url_field"
 ) {
   const displayToken = bridgeToken || "PLAK_HIER_JE_FFB_SLEUTEL";
   const fallbackWatchedLists = JSON.stringify(
     Array.isArray(watchedLists) && watchedLists.length > 0 ? watchedLists : ["FocusFlow"]
   );
   const fallbackBaseUrl = resolveIosAppBaseUrl(customAppBaseUrl);
+  const fallbackLinkPlacement = defaultLinkPlacement === "notes" ? "notes" : "url_field";
 
   return `// ============================================================================
 // FocusFlow <-> iOS Herinneringen 2-Weg Sync (Stap 1, 2 & 3)
 // - FocusFlow -> iOS: aanmaken, bijwerken, voltooien, heropenen & stil verwijderen
 // - iOS -> FocusFlow: nieuwe herinneringen, afvinken, heropenen, wijzigen & verwijderen
+// - URL-vakje ondersteuning via Scriptable -> Apple Opdrachten (Bewerk herinnering)
 // ============================================================================
 
 const BRIDGE_TOKEN = "${displayToken}";
 const PROJECT_ID = "${FIRESTORE_PROJECT_ID}";
 const DEFAULT_WATCHED_LISTS = ${fallbackWatchedLists};
 const DEFAULT_APP_BASE_URL = "${fallbackBaseUrl}";
+const DEFAULT_LINK_PLACEMENT = "${fallbackLinkPlacement}";
 
 async function main() {
   const token = (BRIDGE_TOKEN || "").trim();
@@ -96,6 +100,7 @@ async function main() {
 
   let watchedListNames = DEFAULT_WATCHED_LISTS;
   let appBaseUrl = DEFAULT_APP_BASE_URL;
+  let linkPlacement = DEFAULT_LINK_PLACEMENT;
   if (rawBridgeConfig) {
     try {
       const cfg = JSON.parse(rawBridgeConfig);
@@ -105,8 +110,12 @@ async function main() {
       if (typeof cfg.appBaseUrl === "string" && cfg.appBaseUrl.startsWith("http")) {
         appBaseUrl = cfg.appBaseUrl;
       }
+      if (cfg.linkPlacement === "notes" || cfg.linkPlacement === "url_field") {
+        linkPlacement = cfg.linkPlacement;
+      }
     } catch (_) {}
   }
+  const useUrlField = linkPlacement === "url_field";
 
   let outboxItems = [];
   try {
@@ -273,19 +282,39 @@ async function main() {
     return null;
   }
 
+  const urlUpdatesById = {};
+  function queueUrlUpdate(taskId, title, listName, url) {
+    if (!useUrlField || !url || !title) return;
+    const key = String(taskId || title);
+    urlUpdatesById[key] = {
+      id: String(taskId || ""),
+      title: String(title || "").trim(),
+      listName: String(listName || "FocusFlow").trim(),
+      url: String(url)
+    };
+  }
+
   function applyFieldsToReminder(rem, item, targetCal) {
     if (targetCal) rem.calendar = targetCal;
     rem.title = item.title || "FocusFlow taak";
 
-    const noteParts = [];
-    if (item.notes && item.notes.trim()) {
-      noteParts.push(item.notes.trim());
-    }
+    const cleanNoteText = item.notes && item.notes.trim() ? item.notes.trim() : "";
     const link = item.deepLink || buildDeepLinkForTask(item.id);
-    if (link) {
-      noteParts.push(link);
+    if (useUrlField) {
+      rem.notes = cleanNoteText;
+      try {
+        if (link && "url" in rem) rem.url = link;
+      } catch (_) {}
+    } else {
+      const noteParts = [];
+      if (cleanNoteText) {
+        noteParts.push(cleanNoteText);
+      }
+      if (link) {
+        noteParts.push(link);
+      }
+      rem.notes = noteParts.join("\\n\\n");
     }
-    rem.notes = noteParts.join("\\n\\n");
 
     if (item.hasDueDate && item.dueDate) {
       const [y, m, d] = item.dueDate.split("-").map(Number);
@@ -304,6 +333,7 @@ async function main() {
     }
 
     rem.isCompleted = Boolean(item.isCompleted);
+    return link;
   }
 
   let createdOnIosCount = 0;
@@ -374,6 +404,7 @@ async function main() {
     const targetCal = await resolveCalendar(item.listName, true);
     let rem = await findExistingReminder(item, existingEntry, targetCal);
 
+    let appliedLink = "";
     if (!rem) {
       if (action === "complete" && Boolean(item.isCompleted)) {
         syncMap[item.id] = {
@@ -390,24 +421,28 @@ async function main() {
         continue;
       }
       rem = new Reminder();
-      applyFieldsToReminder(rem, item, targetCal);
+      appliedLink = applyFieldsToReminder(rem, item, targetCal);
       await rem.save();
       if (targetCal && remindersByCalTitle[targetCal.title]) {
         remindersByCalTitle[targetCal.title].push(rem);
       }
       createdOnIosCount += 1;
     } else {
-      applyFieldsToReminder(rem, item, targetCal);
+      appliedLink = applyFieldsToReminder(rem, item, targetCal);
       await rem.save();
       updatedOnIosCount += 1;
     }
 
     const listTitle = targetCal ? targetCal.title : item.listName || "FocusFlow";
+    if (useUrlField && appliedLink) {
+      queueUrlUpdate(item.id, rem.title, listTitle, appliedLink);
+    }
     syncMap[item.id] = {
       reminderId: rem.identifier || null,
       listName: listTitle,
       syncVersion: itemVersion,
       deleted: false,
+      urlMigrated: useUrlField,
       iosEventSeq: (existingEntry && existingEntry.iosEventSeq) || 0,
       snapshot: buildReminderSnapshot(rem, listTitle),
       syncedAt: nowIso
@@ -454,8 +489,18 @@ async function main() {
           "t-ios-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
         const deepLink = buildDeepLinkForTask(newTaskId);
         const cleanNotes = extractCleanNotes(rem.notes || "");
-        rem.notes = cleanNotes ? cleanNotes + "\\n\\n" + deepLink : deepLink;
-        await rem.save();
+        if (useUrlField) {
+          try {
+            if ("url" in rem) {
+              rem.url = deepLink;
+              await rem.save();
+            }
+          } catch (_) {}
+          queueUrlUpdate(newTaskId, rem.title || "Nieuwe iOS herinnering", cal.title, deepLink);
+        } else {
+          rem.notes = cleanNotes ? cleanNotes + "\\n\\n" + deepLink : deepLink;
+          await rem.save();
+        }
 
         const snap = buildReminderSnapshot(rem, cal.title);
         syncMap[newTaskId] = {
@@ -463,6 +508,7 @@ async function main() {
           listName: cal.title,
           syncVersion: 1,
           deleted: false,
+          urlMigrated: useUrlField,
           iosEventSeq: 1,
           snapshot: snap,
           syncedAt: nowIso
@@ -491,6 +537,28 @@ async function main() {
 
       seenLinkedTaskIds.add(taskId);
       if (touchedByOutboxTaskIds.has(taskId)) continue;
+
+      // Migreer bestaande FocusFlow-link eenmalig van notitievakje naar officieel URL-vakje
+      if (useUrlField && extractTaskIdFromNotes(rem.notes)) {
+        const cleanedNotesOnly = extractCleanNotes(rem.notes || "");
+        if (cleanedNotesOnly !== (rem.notes || "")) {
+          rem.notes = cleanedNotesOnly;
+          try {
+            const migratedLink = buildDeepLinkForTask(taskId);
+            if ("url" in rem) rem.url = migratedLink;
+            queueUrlUpdate(taskId, rem.title, cal.title, migratedLink);
+          } catch (_) {}
+          await rem.save();
+          if (syncMap[taskId]) {
+            syncMap[taskId] = {
+              ...syncMap[taskId],
+              reminderId: rem.identifier || syncMap[taskId].reminderId,
+              urlMigrated: true
+            };
+            mapChanged = true;
+          }
+        }
+      }
 
       const entry = syncMap[taskId];
       const currSnap = buildReminderSnapshot(rem, cal.title);
@@ -643,14 +711,18 @@ async function main() {
     await patchReq.loadJSON();
   }
 
+  const urlUpdates = Object.values(urlUpdatesById);
   const parts = [];
   if (createdOnIosCount > 0) parts.push(createdOnIosCount + " naar iPhone");
   if (updatedOnIosCount > 0) parts.push(updatedOnIosCount + " bijgewerkt op iPhone");
   if (deletedOnIosCount > 0) parts.push(deletedOnIosCount + " verwijderd op iPhone");
   if (pushedToFocusFlowCount > 0) parts.push(pushedToFocusFlowCount + " verstuurd naar FocusFlow");
+  if (useUrlField && urlUpdates.length > 0) {
+    parts.push(urlUpdates.length + " URL-vakje(s) bijwerken");
+  }
   const summary = parts.length > 0 ? parts.join(", ") + "." : "Alles is al synchroon.";
 
-  Script.setShortcutOutput(summary);
+  Script.setShortcutOutput(JSON.stringify({ summary, urlUpdates }));
   await notifyIfInApp("FocusFlow 2-Weg Sync ✓", summary);
 }
 

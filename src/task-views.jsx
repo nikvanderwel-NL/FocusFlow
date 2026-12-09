@@ -25,6 +25,9 @@ export function DailyView({
   onOpenNewTask,
   dailyCardProps
 }) {
+  const dailyMarkedTaskIds = dailyMarkedTasks.map((t) => t.id);
+  const todayPlannedTaskIds = todayPlannedTasks.map((t) => t.id);
+
   return (
     <section className="space-y-4 sm:space-y-6">
       <div className="border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900">
@@ -54,11 +57,13 @@ export function DailyView({
           </p>
         ) : (
           <div className="mt-3 sm:mt-5 space-y-2 sm:space-y-3">
-            {dailyMarkedTasks.map((t) => (
+            {dailyMarkedTasks.map((t, idx) => (
               <DailyChecklistCard
                 key={`daily-list-${t.id}`}
                 task={t}
                 sectionTag="daily-list"
+                listTaskIds={dailyMarkedTaskIds}
+                taskIndex={idx}
                 {...dailyCardProps}
               />
             ))}
@@ -93,11 +98,13 @@ export function DailyView({
           </p>
         ) : (
           <div className="mt-3 sm:mt-5 space-y-2 sm:space-y-3">
-            {todayPlannedTasks.map((t) => (
+            {todayPlannedTasks.map((t, idx) => (
               <DailyChecklistCard
                 key={`today-planned-${t.id}`}
                 task={t}
                 sectionTag="today-planned"
+                listTaskIds={todayPlannedTaskIds}
+                taskIndex={idx}
                 {...dailyCardProps}
               />
             ))}
@@ -116,6 +123,8 @@ export function OverdueView({
   onOpenNewTask,
   taskCardProps
 }) {
+  const overdueTaskIds = overdueTasks.map((t) => t.id);
+
   return (
     <section className="border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900">
       <div className="flex items-start justify-between gap-3">
@@ -149,11 +158,13 @@ export function OverdueView({
         </p>
       ) : (
         <div className="mt-4 sm:mt-5 space-y-2 sm:space-y-2.5">
-          {overdueTasks.map((t) => (
+          {overdueTasks.map((t, idx) => (
             <TaskCard
               key={t.id}
               task={t}
               listKind="overdue"
+              listTaskIds={overdueTaskIds}
+              taskIndex={idx}
               showScheduleActions
               {...taskCardProps}
             />
@@ -248,6 +259,8 @@ export function AllTasksView({
   onOpenNewTask,
   taskCardProps
 }) {
+  const allTasksIds = allTasksList.map((t) => t.id);
+
   return (
     <section className="border-0 bg-transparent p-0 shadow-none sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5 sm:shadow-sm dark:sm:border-slate-800 dark:sm:bg-slate-900">
       <div className="flex items-start justify-between gap-2 sm:gap-3">
@@ -406,11 +419,13 @@ export function AllTasksView({
         </p>
       ) : (
         <div className="mt-3.5 sm:mt-4 space-y-2 sm:space-y-2.5">
-          {allTasksList.map((t) => (
+          {allTasksList.map((t, idx) => (
             <TaskCard
               key={t.id + (t.status === "done" ? "-done" : "")}
               task={t}
               listKind="all"
+              listTaskIds={allTasksIds}
+              taskIndex={idx}
               isCompletedEntry={allTasksFilter === "done"}
               showScheduleActions={allTasksFilter !== "done"}
               {...taskCardProps}

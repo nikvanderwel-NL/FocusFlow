@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { EyeViewIcon, DownloadIcon, PrinterIcon } from "./ui-icons.jsx";
 
 const DEFAULT_INVOICE_DEFAULTS = {
@@ -346,6 +346,9 @@ function FocusFlowInvoicesSection({
 
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [previewInvoice, setPreviewInvoice] = useState(null);
+  const invoicePointerRef = useRef(null);
+  const invoiceLastTapRef = useRef(null);
+  const invoiceLastDoubleTapAtRef = useRef(0);
 
   const closeEditorWithoutSave = useCallback(() => {
     setEditorOpen(false);
@@ -415,14 +418,75 @@ function FocusFlowInvoicesSection({
     setPreviewModalOpen(true);
   }
 
-  function handleInvoiceCardDoubleClick(e, inv) {
+  function isInteractiveInvoiceChild(e) {
     const el = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
-    if (
-      el &&
-      el.closest("button, a, input, select, textarea, label")
-    ) {
+    return Boolean(el && el.closest("button, a, input, select, textarea, label"));
+  }
+
+  function handleInvoiceCardPointerDown(e, inv) {
+    if (e.pointerType !== "touch" && e.pointerType !== "pen") {
+      invoicePointerRef.current = null;
       return;
     }
+    if (isInteractiveInvoiceChild(e)) {
+      invoicePointerRef.current = null;
+      invoiceLastTapRef.current = null;
+      return;
+    }
+    invoicePointerRef.current = {
+      id: inv.id,
+      type: e.pointerType,
+      x: e.clientX,
+      y: e.clientY,
+      scrollY: window.scrollY || 0,
+      time: Date.now()
+    };
+  }
+
+  function handleInvoiceCardClick(e, inv) {
+    if (isInteractiveInvoiceChild(e)) {
+      invoiceLastTapRef.current = null;
+      return;
+    }
+    const p = invoicePointerRef.current;
+    invoicePointerRef.current = null;
+    if (!p || p.id !== inv.id || (p.type !== "touch" && p.type !== "pen")) return;
+    const now = Date.now();
+    const curScrollY = window.scrollY || 0;
+    if (
+      now - p.time > 450 ||
+      Math.abs(curScrollY - p.scrollY) > 10 ||
+      Math.hypot(e.clientX - p.x, e.clientY - p.y) > 24
+    ) {
+      invoiceLastTapRef.current = null;
+      return;
+    }
+    const prev = invoiceLastTapRef.current;
+    if (
+      prev &&
+      prev.id === inv.id &&
+      now - prev.time <= 380 &&
+      Math.abs(curScrollY - prev.scrollY) <= 14 &&
+      Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 48
+    ) {
+      invoiceLastTapRef.current = null;
+      invoiceLastDoubleTapAtRef.current = now;
+      window.getSelection?.()?.removeAllRanges?.();
+      openPreviewModal(inv);
+      return;
+    }
+    invoiceLastTapRef.current = {
+      id: inv.id,
+      x: e.clientX,
+      y: e.clientY,
+      scrollY: curScrollY,
+      time: now
+    };
+  }
+
+  function handleInvoiceCardDoubleClick(e, inv) {
+    if (Date.now() - invoiceLastDoubleTapAtRef.current < 500) return;
+    if (isInteractiveInvoiceChild(e)) return;
     window.getSelection?.()?.removeAllRanges?.();
     openPreviewModal(inv);
   }
@@ -657,17 +721,17 @@ function FocusFlowInvoicesSection({
   );
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div>
+    <section className="min-w-0 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="min-w-0">
           <h2 className="text-lg font-bold">Facturen</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Afzender: {normalizedDefaults.senderName} • {invoices.length} facturen totaal
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-4 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+        <div className="flex max-w-full flex-wrap items-center gap-3">
+          <div className="flex max-w-full flex-wrap items-center justify-around gap-3 sm:gap-4 rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2 sm:px-4 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="text-center">
               <div
                 className={`text-2xl font-extrabold leading-none tabular-nums ${
@@ -745,11 +809,13 @@ function FocusFlowInvoicesSection({
             return (
               <div
                 key={inv.id}
+                onPointerDown={(e) => handleInvoiceCardPointerDown(e, inv)}
+                onClick={(e) => handleInvoiceCardClick(e, inv)}
                 onDoubleClick={(e) => handleInvoiceCardDoubleClick(e, inv)}
                 className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         {inv.invoiceNumber}

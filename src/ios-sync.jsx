@@ -36,6 +36,7 @@ const DEFAULT_IOS_SYNC_SETTINGS = {
   iosDeleteBehavior: "delete_task", // "delete_task" | "unlink_only"
   dueTimeMode: "time", // "time" | "none"
   defaultDueTime: "09:00",
+  linkPlacement: "url_field", // "url_field" | "notes"
   webhookEnabled: false,
   webhookUrl: "",
   webhookSecret: "",
@@ -158,6 +159,7 @@ function normalizeIosSyncSettings(raw) {
     iosDeleteBehavior: delBehavior,
     dueTimeMode: base.dueTimeMode === "none" ? "none" : "time",
     defaultDueTime: validTime,
+    linkPlacement: base.linkPlacement === "notes" ? "notes" : "url_field",
     webhookEnabled: Boolean(base.webhookEnabled),
     webhookUrl: typeof base.webhookUrl === "string" ? base.webhookUrl.trim() : "",
     webhookSecret: typeof base.webhookSecret === "string" ? base.webhookSecret.trim() : "",
@@ -438,7 +440,8 @@ function buildScriptableCode(bridgeToken = "", settings = DEFAULT_IOS_SYNC_SETTI
   return buildRawScriptableCode(
     bridgeToken,
     getWatchedListsForSettings(settings),
-    settings?.appBaseUrl || ""
+    settings?.appBaseUrl || "",
+    settings?.linkPlacement || "url_field"
   );
 }
 
@@ -962,6 +965,34 @@ function IosSyncSettingsModal({ controller, accent }) {
                 </div>
               </div>
 
+              <div>
+                <label className="mb-1 block font-medium text-slate-600 dark:text-slate-400">
+                  Plaatsing van FocusFlow-link in iOS Herinneringen
+                </label>
+                <select
+                  value={settingsDraft.linkPlacement || "url_field"}
+                  onChange={(e) =>
+                    setSettingsDraft({
+                      ...settingsDraft,
+                      linkPlacement: e.target.value
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                >
+                  <option value="url_field">
+                    In het officiële URL-vakje (via Apple Opdrachten — schone notities)
+                  </option>
+                  <option value="notes">
+                    Onderaan het notitievakje (zonder extra Opdracht-stappen)
+                  </option>
+                </select>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Omdat Scriptable zelf het URL-vakje van Apple Herinneringen niet mag schrijven,
+                  geeft het script de link door aan Apple Opdrachten om het officiële URL-vakje in te
+                  vullen.
+                </p>
+              </div>
+
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/60">
                 <div>
                   <div className="font-semibold text-slate-800 dark:text-slate-200">
@@ -990,13 +1021,35 @@ function IosSyncSettingsModal({ controller, accent }) {
             <div className="space-y-3.5">
               <div className="rounded-xl border border-sky-200/80 bg-sky-50/60 p-3.5 text-slate-700 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-slate-200">
                 <div className="font-semibold text-sky-900 dark:text-sky-300">
-                  Volledige 2-Weg Sync op je iPhone (Stap 1, 2 &amp; 3)
+                  Volledige 2-Weg Sync op je iPhone (incl. URL-vakje)
                 </div>
-                <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                <ol className="mt-1.5 list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
                   <li>
                     Kopieer onderstaande code en vervang hiermee het script{" "}
                     <strong>FocusFlow Sync</strong> in de <strong>Scriptable</strong>-app op je
                     iPhone.
+                  </li>
+                  <li>
+                    <strong>URL in het officiële URL-vakje zetten:</strong> voeg in jouw opdracht{" "}
+                    <strong>FocusFlow Sync</strong> in Apple <strong>Opdrachten</strong> direct ná{" "}
+                    <em>Voer script uit (FocusFlow Sync)</em> deze 4 blokken toe:
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                      <li>
+                        <strong>Haal woordenboek op uit</strong> <em>Scriptresultaat</em>
+                      </li>
+                      <li>
+                        <strong>Haal waarde op voor</strong> <code>urlUpdates</code> in{" "}
+                        <em>Woordenboek</em>
+                      </li>
+                      <li>
+                        <strong>Herhaal met elk</strong> (<em>Herhaal-onderdeel</em>):
+                        <br />– <strong>Zoek herinneringen</strong> waar <em>Lijst</em> is{" "}
+                        <code>Herhaal-onderdeel (listName)</code> én <em>Titel</em> is{" "}
+                        <code>Herhaal-onderdeel (title)</code> (Limiet: 1)
+                        <br />– <strong>Bewerk herinnering</strong>: stel <strong>URL</strong> van{" "}
+                        <em>Herinneringen</em> in op <code>Herhaal-onderdeel (url)</code>
+                      </li>
+                    </ul>
                   </li>
                   <li>
                     Zorg dat in Apple <strong>Opdrachten → Automatisering</strong> zowel{" "}
@@ -1120,8 +1173,8 @@ function IosSyncSettingsModal({ controller, accent }) {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                 />
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Wordt onderaan de notitie van je iOS-herinnering gezet zodat je met één tik de
-                  taak in FocusFlow opent.
+                  Wordt gebruikt voor de terugkoppeling naar FocusFlow in het URL-vakje (of het
+                  notitievakje) van je iOS-herinnering zodat je met één tik de taak opent.
                 </p>
               </div>
             </div>
@@ -1766,7 +1819,8 @@ function useIosSyncController({
 
     const nextBridgeConfigJson = JSON.stringify({
       watchedLists: getWatchedListsForSettings(settings),
-      appBaseUrl: resolveAppBaseUrl(settings.appBaseUrl)
+      appBaseUrl: resolveAppBaseUrl(settings.appBaseUrl),
+      linkPlacement: settings.linkPlacement || "url_field"
     });
 
     // Als outbox helemaal leeg is en ackedIds op de bridge nog oude waarden bevat terwijl iPhone klaar is,
@@ -2401,7 +2455,8 @@ function useIosSyncController({
           pendingCount: combinedPayloads.length,
           bridgeConfigJson: JSON.stringify({
             watchedLists: getWatchedListsForSettings(settingsDraft),
-            appBaseUrl: resolveAppBaseUrl(settingsDraft.appBaseUrl)
+            appBaseUrl: resolveAppBaseUrl(settingsDraft.appBaseUrl),
+            linkPlacement: settingsDraft.linkPlacement || "url_field"
           }),
           updatedAt: new Date().toISOString()
         },
