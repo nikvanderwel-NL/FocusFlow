@@ -442,7 +442,7 @@ async function main() {
       listName: listTitle,
       syncVersion: itemVersion,
       deleted: false,
-      urlMigrated: useUrlField,
+      pendingShortcutUrl: useUrlField && config.runsInApp ? appliedLink : null,
       iosEventSeq: (existingEntry && existingEntry.iosEventSeq) || 0,
       snapshot: buildReminderSnapshot(rem, listTitle),
       syncedAt: nowIso
@@ -508,7 +508,7 @@ async function main() {
           listName: cal.title,
           syncVersion: 1,
           deleted: false,
-          urlMigrated: useUrlField,
+          pendingShortcutUrl: useUrlField && config.runsInApp ? deepLink : null,
           iosEventSeq: 1,
           snapshot: snap,
           syncedAt: nowIso
@@ -538,29 +538,17 @@ async function main() {
       seenLinkedTaskIds.add(taskId);
       if (touchedByOutboxTaskIds.has(taskId)) continue;
 
-      // Migreer bestaande FocusFlow-link eenmalig van notitievakje naar officieel URL-vakje
-      if (useUrlField && extractTaskIdFromNotes(rem.notes)) {
-        const cleanedNotesOnly = extractCleanNotes(rem.notes || "");
-        if (cleanedNotesOnly !== (rem.notes || "")) {
-          rem.notes = cleanedNotesOnly;
-          try {
-            const migratedLink = buildDeepLinkForTask(taskId);
-            if ("url" in rem) rem.url = migratedLink;
-            queueUrlUpdate(taskId, rem.title, cal.title, migratedLink);
-          } catch (_) {}
-          await rem.save();
-          if (syncMap[taskId]) {
-            syncMap[taskId] = {
-              ...syncMap[taskId],
-              reminderId: rem.identifier || syncMap[taskId].reminderId,
-              urlMigrated: true
-            };
-            mapChanged = true;
-          }
+      const entry = syncMap[taskId];
+      if (useUrlField && entry && entry.pendingShortcutUrl) {
+        queueUrlUpdate(taskId, rem.title, cal.title, entry.pendingShortcutUrl);
+        if (!config.runsInApp) {
+          syncMap[taskId] = {
+            ...entry,
+            pendingShortcutUrl: null
+          };
+          mapChanged = true;
         }
       }
-
-      const entry = syncMap[taskId];
       const currSnap = buildReminderSnapshot(rem, cal.title);
 
       if (!entry || entry.deleted || !entry.snapshot) {
@@ -718,11 +706,16 @@ async function main() {
   if (deletedOnIosCount > 0) parts.push(deletedOnIosCount + " verwijderd op iPhone");
   if (pushedToFocusFlowCount > 0) parts.push(pushedToFocusFlowCount + " verstuurd naar FocusFlow");
   if (useUrlField && urlUpdates.length > 0) {
-    parts.push(urlUpdates.length + " URL-vakje(s) bijwerken");
+    parts.push(urlUpdates.length + " URL-vakje(s) klaar voor Opdrachten");
   }
   const summary = parts.length > 0 ? parts.join(", ") + "." : "Alles is al synchroon.";
 
-  Script.setShortcutOutput(JSON.stringify({ summary, urlUpdates }));
+  // Belangrijk: geef een echt JS-object mee (GEEN JSON.stringify), zodat Apple Opdrachten
+  // dit direct als native Woordenboek + Lijst uitpakt voor 'Herhaal met elk'.
+  Script.setShortcutOutput({
+    summary: summary,
+    urlUpdates: urlUpdates
+  });
   await notifyIfInApp("FocusFlow 2-Weg Sync ✓", summary);
 }
 

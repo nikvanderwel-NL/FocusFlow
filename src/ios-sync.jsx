@@ -1021,7 +1021,7 @@ function IosSyncSettingsModal({ controller, accent }) {
             <div className="space-y-3.5">
               <div className="rounded-xl border border-sky-200/80 bg-sky-50/60 p-3.5 text-slate-700 dark:border-sky-900/50 dark:bg-sky-950/20 dark:text-slate-200">
                 <div className="font-semibold text-sky-900 dark:text-sky-300">
-                  Volledige 2-Weg Sync op je iPhone (incl. URL-vakje)
+                  Volledige 2-Weg Sync op je iPhone (incl. officieel URL-vakje)
                 </div>
                 <ol className="mt-1.5 list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
                   <li>
@@ -1030,24 +1030,31 @@ function IosSyncSettingsModal({ controller, accent }) {
                     iPhone.
                   </li>
                   <li>
-                    <strong>URL in het officiële URL-vakje zetten:</strong> voeg in jouw opdracht{" "}
-                    <strong>FocusFlow Sync</strong> in Apple <strong>Opdrachten</strong> direct ná{" "}
-                    <em>Voer script uit (FocusFlow Sync)</em> deze 4 blokken toe:
+                    <strong>URL in het officiële URL-vakje zetten:</strong> zet in jouw opdracht{" "}
+                    <strong>FocusFlow Sync</strong> in Apple <strong>Opdrachten</strong> direct
+                    onder <em>Voer script uit (FocusFlow Sync)</em> deze blokken:
                     <ul className="mt-1 list-disc space-y-0.5 pl-4">
                       <li>
-                        <strong>Haal woordenboek op uit</strong> <em>Scriptresultaat</em>
+                        <strong>Haal woordenboekwaarde op</strong>: haal <em>Waarde</em> op voor{" "}
+                        <code>urlUpdates</code> in <em>Uitvoer</em> (het scriptresultaat)
                       </li>
                       <li>
-                        <strong>Haal waarde op voor</strong> <code>urlUpdates</code> in{" "}
-                        <em>Woordenboek</em>
-                      </li>
-                      <li>
-                        <strong>Herhaal met elk</strong> (<em>Herhaal-onderdeel</em>):
-                        <br />– <strong>Zoek herinneringen</strong> waar <em>Lijst</em> is{" "}
-                        <code>Herhaal-onderdeel (listName)</code> én <em>Titel</em> is{" "}
-                        <code>Herhaal-onderdeel (title)</code> (Limiet: 1)
-                        <br />– <strong>Bewerk herinnering</strong>: stel <strong>URL</strong> van{" "}
-                        <em>Herinneringen</em> in op <code>Herhaal-onderdeel (url)</code>
+                        <strong>Herhaal met elk</strong> onderdeel in <em>Waarde voor woordenboek</em>:
+                        <br />– <strong>Haal woordenboekwaarde op</strong>: sleutel{" "}
+                        <code>title</code> in <em>Herhaal-onderdeel</em>
+                        <br />– <strong>Haal woordenboekwaarde op</strong>: sleutel{" "}
+                        <code>url</code> in <em>Herhaal-onderdeel</em>
+                        <br />– <strong>URL</strong>: geef de zojuist opgehaalde <code>url</code>{" "}
+                        mee
+                        <br />– <strong>Zoek herinneringen</strong> met filters:{" "}
+                        <em>Lijst is {settingsDraft.defaultListName || "FocusFlow"}</em> (kies je
+                        vaste lijst), <em>Titel is</em> [de opgehaalde <code>title</code>] en{" "}
+                        <em>Is niet voltooid</em> (Sorteer op: <em>Aanmaakdatum, Nieuwste eerst</em>
+                        {" "}• Limiet: <strong>1</strong>)
+                        <br />– <strong>Als</strong> <em>Herinneringen</em>{" "}
+                        <em>heeft een waarde</em>: voeg daarbinnen{" "}
+                        <strong>Bewerk herinnering</strong> toe → <em>Stel URL in</em> van{" "}
+                        <em>Herinneringen</em> op <em>URL</em>
                       </li>
                     </ul>
                   </li>
