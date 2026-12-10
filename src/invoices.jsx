@@ -268,6 +268,30 @@ function resizeImageToDataUrl(file, maxDim, callback) {
   reader.readAsDataURL(file);
 }
 
+function getInvoiceStatusBadgeClass(status, { darkToolbar = false } = {}) {
+  const normalized = String(status || "open").toLowerCase();
+  if (normalized === "betaald") {
+    return darkToolbar
+      ? "bg-emerald-950/90 text-emerald-300 ring-1 ring-emerald-800/60"
+      : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300";
+  }
+  if (normalized === "verzonden") {
+    return darkToolbar
+      ? "bg-slate-800 text-slate-300"
+      : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200";
+  }
+  return darkToolbar
+    ? "bg-amber-950/90 text-amber-300 ring-1 ring-amber-800/60"
+    : "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300";
+}
+
+function formatInvoiceStatusLabel(status) {
+  const normalized = String(status || "open").toLowerCase();
+  if (normalized === "betaald") return "Betaald";
+  if (normalized === "verzonden") return "Verzonden";
+  return "Open";
+}
+
 function getBarDutyBadgeClass(status) {
   if (status === "nvt" || status === "uitbetaald") {
     return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300";
@@ -830,8 +854,12 @@ function FocusFlowInvoicesSection({
                           ({inv.subject})
                         </span>
                       )}
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                        {inv.status || "open"}
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getInvoiceStatusBadgeClass(
+                          inv.status
+                        )}`}
+                      >
+                        {formatInvoiceStatusLabel(inv.status)}
                       </span>
                       <span
                         className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getBarDutyBadgeClass(
@@ -1246,8 +1274,13 @@ function FocusFlowInvoicesSection({
                 <span className="text-sm font-bold text-white">
                   Factuurvoorbeeld — {previewInvoice.invoiceNumber}
                 </span>
-                <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300">
-                  {previewInvoice.status || "open"}
+                <span
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getInvoiceStatusBadgeClass(
+                    previewInvoice.status,
+                    { darkToolbar: true }
+                  )}`}
+                >
+                  {formatInvoiceStatusLabel(previewInvoice.status)}
                 </span>
               </div>
               <div className="flex items-center gap-2">
